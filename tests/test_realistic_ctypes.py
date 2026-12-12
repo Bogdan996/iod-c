@@ -91,7 +91,7 @@ METHODS_3 = [
     "iod_escobal_true", "iod_doubleR", "iod_der_gauss", "iod_circular",
 ]
 METHODS_N = ["iod_fg_series", "iod_multilaplace", "iod_admissible",
-             "iod_sysrange", "iod_ki_link2"]
+             "iod_sysrange", "iod_ki_link2", "iod_gooding_n"]
 METHODS_4 = ["iod_baker_jacoby", "iod_der_gauss_4", "iod_mossotti"]
 
 bindings = {}
@@ -187,7 +187,7 @@ nu0 = math.radians(30.0)
 # but leaves the 2-D (rho, rhodot) landscape dominated by a false plateau.
 # raan=192 deg / M_center=288 deg yields a gentle side pass: elevations
 # ~16..19 deg (span 2.6 deg), LOS spread ~44 deg, quadratic-fit residuals
-# < 0.005 rad. All 16 methods converge to < 100 km on this geometry.
+# < 0.005 rad. All 17 methods converge to < 100 km on this geometry.
 M_center = math.radians(288.0)
 
 dt = 10.0              # s between observations

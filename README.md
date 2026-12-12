@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Language: C99](https://img.shields.io/badge/language-C99-blue.svg)]()
 [![Dependencies: none](https://img.shields.io/badge/dependencies-none-lightgrey.svg)]()
-[![Ideal arc: 16/16 ≤ 20 m](https://img.shields.io/badge/ideal%20arc-16%2F16%20%E2%89%A4%2020%20m-brightgreen.svg)](#test-results-ideal-noiseless-two-body-arc-tolerance-100-km)
+[![Ideal arc: 17/17 ≤ 20 m](https://img.shields.io/badge/ideal%20arc-17%2F17%20%E2%89%A4%2020%20m-brightgreen.svg)](#test-results-ideal-noiseless-two-body-arc-tolerance-100-km)
 
 A small, self-contained C99 library implementing angles-only Initial Orbit
 Determination methods — the classical group A (Gauss, Gooding, Laplace,
@@ -35,7 +35,7 @@ angles-only routines), full orbit-determination suites (e.g.
 propagation + filtering/refinement), or single-method repos.
 
 `iod-c` is — to our knowledge — the only **focused, dependency-free C99 library
-that collects 16 angles-only IOD methods behind one consistent API**: from the
+that collects 17 angles-only IOD methods behind one consistent API**: from the
 classical Gauss / Laplace / Gooding / Escobal-Double-R / Circular, through
 N-observation methods (FG-Series, MultiLaplace, Admissible Regions, Systematic
 Range, KI-Link-2), to the extended Baker-Jacoby / Der-Gauss / Gooding-N /
@@ -46,7 +46,7 @@ not yet another OD framework.
 
 * **No dependencies** — plain C99 + libm. Trivial to vendor into C/C++, to use
   in embedded/real-time contexts, or to call from Python / Rust / Julia via FFI.
-* **Consistent API** — one signature for all 16 methods, uniform `iod_status_t`
+* **Consistent API** — one signature for all 17 methods, uniform `iod_status_t`
   error codes, physical-plausibility validation on every result.
 * **Correctness-first** — the universal-Kepler propagator and the robust Gauss
   `r2`-solver are documented and verified against exact Kepler propagation to
@@ -240,7 +240,7 @@ python tests/test_realistic_ctypes.py
 
 ### Test results (ideal noiseless two-body arc, tolerance 100 km)
 
-All 16 methods converge on this arc. Position error at the middle epoch
+All 17 methods converge on this arc. Position error at the middle epoch
 (`tests/test_realistic_ctypes.py`):
 
 | Method | Obs | Position error | Velocity error |
@@ -258,11 +258,12 @@ All 16 methods converge on this arc. Position error at the middle epoch
 | `iod_admissible` | N | 0.00 km | 0.0000 km/s |
 | `iod_sysrange` | N | 0.00 km | 0.0000 km/s |
 | `iod_ki_link2` | N | 0.00 km | 0.0000 km/s |
+| `iod_gooding_n` | N | 0.00 km | 0.0000 km/s |
 | `iod_baker_jacoby` | 4 | 0.01 km | 0.0001 km/s |
 | `iod_der_gauss_4` | 4 | 0.00 km | 0.0000 km/s |
 | `iod_mossotti` | 4 | 0.01 km | 0.0000 km/s |
 
-**16 / 16 methods recover the orbit to within 0.02 km (≤ 20 m)** on this ideal
+**17 / 17 methods recover the orbit to within 0.02 km (≤ 20 m)** on this ideal
 arc — every method converges to (near) machine precision on noiseless
 two-body data. The residual 0.01–0.02 km for the 3-/4-observation methods is
 the conditioning floor of a (nearly) exactly-determined angular system, not a
@@ -272,7 +273,7 @@ modelling error.
 
 ## Convergence on ideal data
 
-On a **noiseless, well-conditioned two-body arc** all 16 methods converge to
+On a **noiseless, well-conditioned two-body arc** all 17 methods converge to
 ≤ 20 m (see the results table above). Two ingredients make this possible and
 are worth documenting because they are easy to get wrong:
 

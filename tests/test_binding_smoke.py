@@ -142,18 +142,23 @@ def main():
         if not ok:
             failures.append(name)
 
-    for m in ["gauss", "gooding", "laplace", "escobal", "double_r", "circular", "der_gauss"]:
+    executed = 0
+    for m in ["gauss", "gooding", "laplace", "escobal", "escobal_true",
+              "double_r", "circular", "der_gauss"]:
         run(m, azel_3, site_3)
+        executed += 1
     for m in ["fg_series", "multilaplace", "admissible", "sysrange", "ki_link2", "gooding_n"]:
         run(m, azel_n, site_n)
+        executed += 1
     for m in ["baker_jacoby", "der_gauss_4", "mossotti"]:
         run(m, azel_4, site_4)
+        executed += 1
 
     print()
     if failures:
         print("FAILED: %d method(s): %s" % (len(failures), ", ".join(failures)))
         return 1
-    print("ALL %d methods converged." % 16)
+    print("ALL %d methods converged." % executed)
     return 0
 
 
