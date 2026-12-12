@@ -11,7 +11,6 @@ import os
 import shlex
 import shutil
 import sys
-import sysconfig
 
 from setuptools import setup
 from setuptools.command.build_py import build_py
@@ -54,11 +53,21 @@ def _find_compiler():
 
 
 def _shared_lib_name():
+    """Fixed library name, no per-version ABI tag.
+
+    The C library is plain C (no Python headers, no PyInit) and is loaded
+    at runtime via ctypes, so it is independent of the CPython version —
+    ``_native.py`` looks for exactly these names.  A fixed name also keeps
+    cibuildwheel builds clean: several CPython versions are built
+    sequentially in one container sharing the same ``build/lib`` directory,
+    and version-tagged names (``_iodc.cpython-312-...so``) would pile up
+    there and leak into every subsequent wheel.
+    """
     if sys.platform == "win32":
         return "_iodc.dll"
     if sys.platform == "darwin":
         return "_iodc.dylib"
-    return "_iodc" + (sysconfig.get_config_var("EXT_SUFFIX") or ".so")
+    return "_iodc.so"
 
 
 class BuildPyWithNative(build_py):

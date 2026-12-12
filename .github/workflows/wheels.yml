@@ -47,6 +47,11 @@ jobs:
           CIBW_ARCHS_MACOS: "x86_64 arm64"
           # PEP 517 isolated build (default frontend).
           CIBW_BUILD_FRONTEND: "build"
+          # Install each wheel in a throwaway venv and run the full
+          # 17-method smoke test against it — this is what catches
+          # packaging mistakes (e.g. a misnamed shared library) that a
+          # plain build step would not.
+          CIBW_TEST_COMMAND: "python {project}/tests/test_binding_smoke.py"
 
       - name: Build sdist
         if: matrix.os == 'ubuntu-latest'
