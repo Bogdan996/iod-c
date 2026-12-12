@@ -136,6 +136,13 @@ double iodx_total_res2(const vec3_t* r, const vec3_t* v, double t_ref,
 void observation_jacobian_c(const vec3_t* r, const vec3_t* v, double dt,
                             const vec3_t* sta_eci, double mu, double H[2][6]);
 
+/* Финальная доводка предварительной орбиты демпфированным Гауссом–Ньютоном
+ * (Левенберг–Марквардт) по всем наблюдениям. Обновляет *r,*v на месте.
+ * Возвращает финальную сумму квадратных невязок az/el. */
+double iodx_refine_ls(vec3_t* r, vec3_t* v, double t_ref,
+                      const azel_t obs[], const vec3_t sta[], int n, double mu,
+                      int max_iter);
+
 /* === Устойчивое ядро семейства Гаусса (используется gauss/gooding/escobal).
  *
  * Классическая итерация с фиксированной точкой по r2 расходится. Здесь r2

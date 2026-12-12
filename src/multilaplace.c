@@ -179,26 +179,35 @@ iod_status_t iod_multilaplace(const azel_t obs[], const vec3_t site[], int n, do
         double rnorm=sqrt(rv[0]*rv[0]+rv[1]*rv[1]+rv[2]*rv[2]);
         if(rnorm<RE || rnorm>10*RE) continue;
         double vnorm2=rv[3]*rv[3]+rv[4]*rv[4]+rv[5]*rv[5];
-        double ecc=0; // quick
-        // compute residual as in Laplace: use all obs with f/g? For multilaplace we can just use r2 as candidate and compute cross at all times via f/g linear? Instead just use r2 as is
-        // simple RMS of rho vs geometry: not needed, just pick smallest r that gives valid orbit
-        // For now, pick smallest r that gives valid a,e
         double h[3]={r2_vec[1]*v2_vec[2]-r2_vec[2]*v2_vec[1], r2_vec[2]*v2_vec[0]-r2_vec[0]*v2_vec[2], r2_vec[0]*v2_vec[1]-r2_vec[1]*v2_vec[0]};
         double h2=h[0]*h[0]+h[1]*h[1]+h[2]*h[2];
         double eps=vnorm2/2 - mu/rnorm;
-        double a = fabs(eps)>1e-12 ? -mu/(2*eps) : 1e10;
-        if(a<=0) continue;
-        double e=sqrt(fmax(0,1 - h2/(mu*a)));
-        if(e>=1) continue; // only elliptical for now
-        // compute total residual across all obs via f/g as in FG? For multilaplace, the residual is at t2 only, so we can't. Use simple: choose smallest |rho2|?
-        // pick first valid
-        if(!found || rnorm<best_rms){
-            best_rms=rnorm;
+        double a_sma = fabs(eps)>1e-12 ? -mu/(2*eps) : 1e10;
+        if(a_sma<=0) continue;
+        double ecc_cand=sqrt(fmax(0,1 - h2/(mu*a_sma)));
+        if(ecc_cand>=1) continue; // only elliptical for now
+        /* Отбор корня ПО ПОЛНОЙ угловой невязке дуги: распространяем r2,v2 из t_mid
+         * во все наблюдения и суммируем невязку az/el. Прежняя эвристика "минимальный
+         * |r|" брала неверный корень на коротких дугах с пиком у зенита, где несколько
+         * корней полинома 8-й степени согласуются с центральным квадратичным фитом. */
+        vec3_t rr={r2_vec[0],r2_vec[1],r2_vec[2]};
+        vec3_t vv={v2_vec[0],v2_vec[1],v2_vec[2]};
+        double res=iodx_total_res2(&rr,&vv,t_mid,obs,site,n,mu);
+        if(!found || res<best_rms){
+            best_rms=res;
             for(int k=0;k<6;k++) best_rv[k]=rv[k];
             found=1;
         }
     }
     if(!found) return IOD_ERR_NO_REAL_SOLUTION;
+    /* Финальная доводка по всем наблюдениям: многочленный корень 8-й степени
+     * и квадратичный фит LOS/сайта дают ошибку, ограниченную точностью фита;
+     * 6-мерный LM по исходным наблюдениям её снимает. */
+    vec3_t rr_ref={best_rv[0],best_rv[1],best_rv[2]};
+    vec3_t vv_ref={best_rv[3],best_rv[4],best_rv[5]};
+    iodx_refine_ls(&rr_ref,&vv_ref,t_mid,obs,site,n,mu,30);
+    best_rv[0]=rr_ref.x; best_rv[1]=rr_ref.y; best_rv[2]=rr_ref.z;
+    best_rv[3]=vv_ref.x; best_rv[4]=vv_ref.y; best_rv[5]=vv_ref.z;
     double ele[6];
     rv2coe_ml(best_rv, mu, ele);
     // convert to r,v at t2

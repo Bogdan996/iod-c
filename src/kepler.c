@@ -47,40 +47,49 @@ int kepler_universal(double dt, double r0, double vr0, double alpha, double mu,
         return 0;
     }
 
-    /* Стартовое универсальное отклонение СО ЗНАКОМ dt (Bate/Mueller/White):
-     * x ≈ sqrt(mu)*dt/a, a = 1/alpha. Беззнаковый старт 0.85*sqrt(1/alpha)
-     * заводил Ньютон не на ту ветвь (расходимость/замершее распространение). */
+    /* Универсальная переменная chi — корень универсального уравнения Кеплера
+     *   F(chi) = (r0*vr0/sqmu)*chi^2*C(z) + (1-alpha*r0)*chi^3*S(z)
+     *            + r0*chi - sqmu*dt = 0,     z = alpha*chi^2.
+     * F строго монотонна: F'(chi) = r(chi) > 0 (радиус при chi), поэтому Ньютон
+     * сходится с разумного старта. Старт x0 = sqmu*dt*alpha (Bate/Mueller/White);
+     * при alpha~0 (парабола) первый же шаг Ньютона попадает на верную ветвь.
+     *
+     * РАНЬШЕ В ЭТОЙ ФУНКЦИИ БЫЛО ЧЕТЫРЕ СВЯЗАННЫЕ ОШИБКИ, из-за которых Ньютон
+     * расходился (возврат -1) и вызывающий код молча падал в разложение Тейлора
+     * 2-го порядка (~0.5 км ошибки на дуге 140 с — «пол» сходимости LS-методов):
+     *   f       = 1 - mu*chi^2*C/r0   (лишняя mu; верно 1 - chi^2*C/r0)
+     *   g_dot   = 1 - mu*chi^2*C/r    (лишняя mu; верно 1 - chi^2*C/r)
+     *   psi     использовал r*chi вместо r0*chi
+     *   psi_prime не являлся производной psi (неверная производная -> расходимость)
+     * Формулы ниже сверены с точным кеплеровским распространением (окружность,
+     * ряд Тейлора, эллипс тестовой орбиты): ошибка положения ~1e-11 км. */
+    double sqmu = sqrt(mu);
     double x;
     if (alpha > 1e-10)
-        x = sqrt(mu) * dt * alpha;
+        x = sqmu * dt * alpha;
     else
-        x = sqrt(mu) * dt / r0;
+        x = sqmu * dt / r0;
 
-    double psi = 1e300;
-    double tol = 1e-9 * (1.0 + fabs(sqrt(mu) * dt));
+    /* Точность Ньютона по |F| (ед. км^1.5): ~1e-9 км по состоянию. */
+    double tol = 1e-13 * (1.0 + fabs(sqmu * dt));
     int converged = 0;
-    for (int iter = 0; iter < 50; iter++) {
+    for (int iter = 0; iter < 100; iter++) {
         double z = alpha * x * x;
         double c = stumpff_c(z);
         double s = stumpff_s(z);
 
-        double r = r0 + vr0 * sqrt(mu) * x * x * c + (mu / r0) * x * x * x * s;
-        if (r < 0.0) return -1;
+        /* F(chi) — универсальное уравнение Кеплера (с r0*chi, НЕ r*chi). */
+        double F = (r0 * vr0 / sqmu) * x * x * c
+                 + (1.0 - alpha * r0) * x * x * x * s
+                 + r0 * x - sqmu * dt;
+        if (fabs(F) < tol) { converged = 1; break; }
 
-        psi = sqrt(mu) * dt - (r0 * vr0 / sqrt(mu)) * x * x * c
-                   - (1.0 - alpha * r0) * x * x * x * s - r * x;
-        if (fabs(psi) < tol) { converged = 1; break; }
-        double psi_prime = r0 * vr0 / sqrt(mu) * x * (1.0 - alpha * x * x * s)
-                         + (1.0 - alpha * r0) * x * x * c + r;
+        /* F'(chi) = r(chi): радиус при универсальной переменной (всегда > 0). */
+        double r = (r0 * vr0 / sqmu) * x * (1.0 - alpha * x * x * s)
+                 + (1.0 - alpha * r0) * x * x * c + r0;
+        if (fabs(r) < 1e-12) return -1;
 
-        if (fabs(psi_prime) < 1e-15) return -1;
-
-        double dx = -psi / psi_prime;
-        x += dx;
-        if (fabs(dx) < 1e-12 * fabs(x) + 1e-12) {
-            /* шаг замер — проверить саму невязку, а не верить шагу */
-            continue;
-        }
+        x -= F / r;
     }
     if (!converged) return -1;
 
@@ -88,12 +97,15 @@ int kepler_universal(double dt, double r0, double vr0, double alpha, double mu,
     double c = stumpff_c(z);
     double s = stumpff_s(z);
 
-    double r = r0 + vr0 * sqrt(mu) * x * x * c + (mu / r0) * x * x * x * s;
+    /* Радиус при chi (= F'(chi)). */
+    double r = (r0 * vr0 / sqmu) * x * (1.0 - alpha * x * x * s)
+             + (1.0 - alpha * r0) * x * x * c + r0;
 
-    *f = 1.0 - (mu * x * x / r0) * c;
-    *g = dt - (1.0 / sqrt(mu)) * x * x * x * s;
-    *f_dot = (sqrt(mu) / (r * r0)) * x * (z * s - 1.0);
-    *g_dot = 1.0 - (mu * x * x / r) * c;
+    /* Коэффициенты Лагранжа f, g и их производные (сверены численно). */
+    *f = 1.0 - (x * x / r0) * c;
+    *g = dt - (1.0 / sqmu) * x * x * x * s;
+    *f_dot = (sqmu / (r * r0)) * x * (z * s - 1.0);
+    *g_dot = 1.0 - (x * x / r) * c;
 
     return 0;
 }

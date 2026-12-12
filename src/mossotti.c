@@ -33,7 +33,12 @@ static int moss_gf(const vec3_t L[3], const vec3_t q[3],
     vec3_cross(&L[1], &L[2], &c23);
     vec3_cross(&L[2], &L[0], &c31);
     double det = vec3_dot(&L[0], &c23);
-    if (fabs(det) < 1e-14) return -1;
+    if (fabs(det) < 1e-14) {
+#ifdef XDBG
+        fprintf(stderr, "[moss-gf] det=%.3e\n", det);
+#endif
+        return -1;
+    }
     double qn[3] = {vec3_norm(&q[0]), vec3_norm(&q[1]), vec3_norm(&q[2])};
     vec3_t qh[3];
     for (int i = 0; i < 3; i++) {
@@ -45,7 +50,12 @@ static int moss_gf(const vec3_t L[3], const vec3_t q[3],
                    q[0].z*th3[0]+q[1].z*th3[1]+q[2].z*th3[2]};
     double u1 = vec3_dot(&c23, &Qth3);
     double u3 = vec3_dot(&c12, &Qth3);
-    if (fabs(u1) < 1e-20 || fabs(u3) < 1e-20) return -1;
+    if (fabs(u1) < 1e-20 || fabs(u3) < 1e-20) {
+#ifdef XDBG
+        fprintf(stderr, "[moss-gf] u1=%.3e u3=%.3e\n", u1, u3);
+#endif
+        return -1;
+    }
     double a13 = det * qn[0] * th[2]*th[2] * th[0] / u1;   /* (21) */
     double a31 = det * qn[2] * th[0]*th[0] * th[2] / u3;
     vec3_t d1, d3;
@@ -53,7 +63,12 @@ static int moss_gf(const vec3_t L[3], const vec3_t q[3],
     vec3_cross(&qh[0], &qh[1], &d3);
     double den1 = vec3_dot(&d1, chat);
     double den3 = vec3_dot(&d3, chat);
-    if (fabs(den1) < 1e-14 || fabs(den3) < 1e-14) return -1;
+    if (fabs(den1) < 1e-14 || fabs(den3) < 1e-14) {
+#ifdef XDBG
+        fprintf(stderr, "[moss-gf] den1=%.3e den3=%.3e\n", den1, den3);
+#endif
+        return -1;
+    }
     vec3_t t1, t3;
     vec3_cross(&L[1], &L[2], &t1);
     vec3_cross(&L[0], &L[1], &t3);
@@ -80,6 +95,9 @@ iod_status_t iod_mossotti(const azel_t obs[4], const vec3_t site[4],
     vec3_cross(&wvec, &q[1], &vsta);
     vec3_cross(&q[1], &vsta, &cobs);
     double cobs_n = vec3_norm(&cobs);
+#ifdef XDBG
+    fprintf(stderr, "[moss] cobs_n=%.3e\n", cobs_n);
+#endif
     if (cobs_n < 1e-9) return IOD_ERR_SINGULAR_MATRIX;
     vec3_t chat = {cobs.x/cobs_n, cobs.y/cobs_n, cobs.z/cobs_n};
 
@@ -110,6 +128,9 @@ iod_status_t iod_mossotti(const azel_t obs[4], const vec3_t site[4],
     double crh = vec3_dot(&cobs, &L[1]);
     double wqh = vec3_dot(&w, &qh1);
     double denom = wg1 * wrh;
+#ifdef XDBG
+    fprintf(stderr, "[moss] wg1=%.3e wrh=%.3e denom=%.3e\n", wg1, wrh, denom);
+#endif
     if (fabs(denom) < 1e-24) return IOD_ERR_SINGULAR_MATRIX;
     double lam = (wg1 * crh - a1a3[0] * cobs_n * wqh) / denom;  /* (29b) */
     double rho2 = lam * (qn1 / (a1a3[0] * cobs_n)) * wg1;       /* (26) */
@@ -162,5 +183,10 @@ iod_status_t iod_mossotti(const azel_t obs[4], const vec3_t site[4],
     if (e < 0 || e >= 1) return IOD_ERR_ECCENTRICITY;
     result->position = r2v; result->velocity = v2v;
     result->epoch = obs[1].timestamp;
+    /* Финальная доводка по всем 4 наблюдениям: аналитическое решение Моссотти
+     * (линейная система (23) + D-отображение + ряды f/g) приближённо; на чистых
+     * данных LM по исходным наблюдениям доводит невязку до машинного нуля. */
+    iodx_refine_ls(&result->position, &result->velocity, obs[1].timestamp,
+                   obs, site, 4, mu, 30);
     return IOD_SUCCESS;
 }

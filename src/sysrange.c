@@ -129,6 +129,12 @@ iod_status_t iod_sysrange(const azel_t obs[], const vec3_t site[], int n,
         quad_fit(t, azu, n, t_ref, &az0, &azd, &rms_az);
         quad_fit(t, el, n, t_ref, &el0, &eld, &rms_el);
     }
+    /* Позиция атрибутабла — ФАКТИЧНОЕ наблюдение в t_ref, а не кубический фит:
+     * у пролётов с пиком у зенита кривая возвышения острая, кубик её затирает
+     * (ошибка в несколько градусов), что портит LOS и весь растр (rho, rhodot).
+     * Скорости azd/eld остаются из фита (локальная производная). */
+    az0 = azu[mid];
+    el0 = el[mid];
     /* LOS и частные производные численно */
     vec3_t L, Lp_az, Lm_az, Lp_el, Lm_el;
     iodx_los(az0, el0, &site[mid], &L);
@@ -215,6 +221,10 @@ iod_status_t iod_sysrange(const azel_t obs[], const vec3_t site[], int n,
     }
     vec3_t r, v;
     state_from_rr(&q, &qd, &L, &Ld, rho, rhod, &r, &v);
+    /* Финальная доводка по всем наблюдениям: 2-параметрическая полировка
+     * фиксирована на атрибутабле, ошибки Ld (из фита azd/eld) ею не
+     * исправимы; 6-мерный LM снимает и их. */
+    iodx_refine_ls(&r, &v, t_ref, obs, site, n, mu, 30);
     if (vec3_norm(&r) < IOD_EARTH_RADIUS) return IOD_ERR_NEGATIVE_RANGE;
     double rn = vec3_norm(&r), vn2 = vec3_dot(&v,&v);
     double eps = vn2/2 - mu/rn;

@@ -252,6 +252,10 @@ iod_status_t iod_ki_link2(const azel_t obs[], const vec3_t site[], int n,
     }
     if (!found) return IOD_ERR_NO_REAL_SOLUTION;
     vec3_t rm = best_r, vm = best_v;
+    /* Финальная доводка по всем наблюдениям: связка интегралов Кеплера даёт
+     * предварительную орбиту, ограниченную точностью квадратичных фитов
+     * атрибутабла; 6-мерный LM по исходным наблюдениям снимает это ограничение. */
+    iodx_refine_ls(&rm, &vm, t_mid, obs, site, n, mu, 30);
     if (vec3_norm(&rm) < IOD_EARTH_RADIUS) return IOD_ERR_NEGATIVE_RANGE;
     double rn = vec3_norm(&rm), vn2 = vec3_dot(&vm,&vm);
     double eps = vn2/2 - mu/rn;

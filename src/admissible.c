@@ -2,6 +2,9 @@
 #include <math.h>
 #include <string.h>
 #include <stdint.h>
+#ifdef XDBG
+#include <stdio.h>
+#endif
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
 #endif
@@ -54,50 +57,39 @@ static int rho_bounds_analytic(const vec3_t* los, const vec3_t* sta, double* rho
     return 0;
 }
 
-iod_status_t iod_admissible(const azel_t obs[], const vec3_t sta_eci[], int n_obs, double mu, orbit_state_t* result){
-    if(n_obs<3) return IOD_ERR_TOO_FEW_OBS;
-    if(n_obs>361) n_obs=361;
-    int mid=n_obs/2;
-    vec3_t los; azel_to_los_adm(obs[mid].azimuth, obs[mid].elevation, &sta_eci[mid], &los);
-    double rho_min, rho_max;
-    if(rho_bounds_analytic(&los, &sta_eci[mid], &rho_min,&rho_max)!=0) return IOD_ERR_NO_REAL_SOLUTION;
-    // sample 1000, test 200 best
-    const int N_SAMPLE=1000, N_TEST=200;
-    double rhos[1000], rhodots[1000];
-    uint64_t seed = 42 + (uint64_t)(fabs(obs[mid].azimuth)*1e6) + (uint64_t)(fabs(obs[mid].elevation)*1e6);
-    if(seed==0) seed=12345;
-    for(int i=0;i<N_SAMPLE;i++){
-        double rho = rand_uni(&seed, rho_min, rho_max);
-        double r = sqrt(rho*rho + 2*rho*vec3_dot(&los,&sta_eci[mid]) + vec3_dot(&sta_eci[mid],&sta_eci[mid]));
-        double v_esc = sqrt(2*mu / fmax(r, RE));
-        double rhodot = rand_uni(&seed, -v_esc, v_esc);
-        rhos[i]=rho; rhodots[i]=rhodot;
+/* Сумма квадратных угловых невязок состояния x=(r,v) по всем наблюдениям. */
+static double adm_residual(const double x[6], const azel_t obs[], const vec3_t sta_eci[],
+                           int n_obs, double ts_mid, double mu){
+    double res=0;
+    for(int i=0;i<n_obs;i++){
+        double dt=obs[i].timestamp - ts_mid;
+        vec3_t r0={x[0],x[1],x[2]}, v0={x[3],x[4],x[5]}, rp,vp;
+        kepler_propagate_adm(&r0,&v0,dt,mu,&rp,&vp);
+        double azc,elc; compute_azel_adm(&rp,&sta_eci[i],&azc,&elc);
+        double daz=obs[i].azimuth-azc; while(daz>M_PI) daz-=2*M_PI; while(daz<-M_PI) daz+=2*M_PI;
+        double del=obs[i].elevation-elc;
+        res+=daz*daz+del*del;
     }
-    vec3_t best_r={0,0,0}, best_v={0,0,0}; double best_res=1e99; int found=0;
-    double ts_mid = obs[mid].timestamp;
-    for(int i=0;i<N_TEST && i<N_SAMPLE; i++){
-        double rho=rhos[i], rhodot=rhodots[i];
-        vec3_t r = {sta_eci[mid].x + rho*los.x, sta_eci[mid].y + rho*los.y, sta_eci[mid].z + rho*los.z};
-        vec3_t v = {rhodot*los.x, rhodot*los.y, rhodot*los.z};
-        double res=0;
-        for(int k=0;k<n_obs;k++){
-            double dt=obs[k].timestamp - ts_mid;
-            vec3_t rp,vp; kepler_propagate_adm(&r,&v,dt,mu,&rp,&vp);
-            double azc,elc; compute_azel_adm(&rp,&sta_eci[k],&azc,&elc);
-            double daz=obs[k].azimuth - azc; while(daz>M_PI) daz-=2*M_PI; while(daz<-M_PI) daz+=2*M_PI;
-            double del=obs[k].elevation - elc;
-            res+= daz*daz + del*del;
-            if(res>best_res) break; // early exit
-        }
-        if(res<best_res){ best_res=res; best_r=r; best_v=v; found=1; }
-    }
-    if(!found) return IOD_ERR_NO_REAL_SOLUTION;
-    // refine with BLS 20 iters (reuse batch_ls logic inline to avoid cross-file dep)
-    double x[6]={best_r.x,best_r.y,best_r.z,best_v.x,best_v.y,best_v.z};
-    double t_mid = ts_mid;
+    return res;
+}
+
+/* Демпфированный Гаусс–Ньютон (метод Левенберга–Марквардта): принимается только шаг,
+ * уменьшающий невязку. На коротких дугах и при слабой наблюдаемости дальномерной
+ * компоненты классический ГН делает первый шаг |dx|~1e4..1e5 км и расходится
+ * (прежнее поведение — ERR_ITERATIONS). Демпфирование lambda адаптируется:
+ * успех -> lambda/=10 (квадратичная сходимость вблизи решения),
+ * неудача -> lambda*=10 (шаг укорачивается). */
+static void adm_refine_lm(double x[6], const azel_t obs[], const vec3_t sta_eci[],
+                          int n_obs, double mu, double* res_out){
+    double t_mid = obs[n_obs/2].timestamp;
+    double res_cur = adm_residual(x, obs, sta_eci, n_obs, t_mid, mu);
+#ifdef XDBG
+    printf("[adm] LM start res=%.8f\n", res_cur);
+#endif
+    double lambda = 1e-3;
     double y[722]; double H[722][6];
-    for(int it=0; it<12; it++){
-        int rows=2*n_obs;
+    int rows = 2*n_obs;
+    for(int it=0; it<40; it++){
         for(int i=0;i<n_obs;i++){
             double dt=obs[i].timestamp - t_mid;
             vec3_t r0={x[0],x[1],x[2]}, v0={x[3],x[4],x[5]}, rp,vp;
@@ -111,21 +103,143 @@ iod_status_t iod_admissible(const azel_t obs[], const vec3_t sta_eci[], int n_ob
         double HtH[6][6]={0}, Hty[6]={0};
         for(int i=0;i<rows;i++) for(int j=0;j<6;j++) for(int k=0;k<6;k++) HtH[j][k]+=H[i][j]*H[i][k];
         for(int i=0;i<rows;i++) for(int j=0;j<6;j++) Hty[j]+=H[i][j]*y[i];
-        for(int i=0;i<6;i++) HtH[i][i]+=1e-12;
-        double inv[6][6]; if(mat6_inv((const double (*)[6])HtH, inv)!=0) break;
-        double dx[6]={0}; for(int i=0;i<6;i++) for(int k=0;k<6;k++) dx[i]+=inv[i][k]*Hty[k];
-        double dn=0,xn=0; for(int i=0;i<6;i++){dn+=dx[i]*dx[i]; xn+=x[i]*x[i];} dn=sqrt(dn); xn=sqrt(xn);
-        for(int i=0;i<6;i++) x[i]+=dx[i];
-        if(dn < 1e-6*xn + 1e-6) break;
-        if(dn>1e4) return IOD_ERR_ITERATIONS;
+#ifdef XDBG
+        { printf("[adm] HtH diag:"); for(int j=0;j<6;j++) printf(" %.3e", HtH[j][j]); printf("\n");
+          printf("[adm] Hty:"); for(int j=0;j<6;j++) printf(" %.3e", Hty[j]); printf("\n");
+          printf("[adm] H row0:"); for(int j=0;j<6;j++) printf(" %.3e", H[0][j]); printf("\n"); }
+#endif
+        int accepted=0;
+        for(int attempt=0; attempt<8 && !accepted; attempt++){
+            double A[6][6];
+            for(int j=0;j<6;j++) for(int k=0;k<6;k++) A[j][k]=HtH[j][k];
+            for(int j=0;j<6;j++) A[j][j]=HtH[j][j]*(1.0+lambda)+1e-12;
+#ifdef XDBG
+            { printf("[adm] A diag:"); for(int j=0;j<6;j++) printf(" %.3e", A[j][j]);
+              printf(" | colmax:");
+              for(int j=0;j<6;j++){ double mx=0; for(int r=0;r<6;r++){ double v=fabs(A[r][j]); if(v>mx) mx=v; } printf(" %.3e", mx); }
+              printf("\n"); }
+#endif
+            double inv[6][6];
+            int rc_m = mat6_inv(A, inv);
+#ifdef XDBG
+            printf("[adm] mat6_inv rc=%d inv00=%.3e\n", rc_m, inv[0][0]);
+#endif
+            if(rc_m==0){
+                double dx[6]={0};
+                for(int i=0;i<6;i++) for(int k=0;k<6;k++) dx[i]+=inv[i][k]*Hty[k];
+                double xnew[6]; for(int i=0;i<6;i++) xnew[i]=x[i]+dx[i];
+                double res_new=adm_residual(xnew, obs, sta_eci, n_obs, t_mid, mu);
+                if(res_new < res_cur){
+                    double dn=0; for(int i=0;i<6;i++){ double d=xnew[i]-x[i]; dn+=d*d; x[i]=xnew[i]; }
+                    res_cur=res_new;
+                    lambda=fmax(lambda*0.1, 1e-12);
+                    accepted=1;
+#ifdef XDBG
+                    printf("[adm] LM it=%d lambda=%.1e res=%.8f |dx|=%.3e\n",
+                           it, lambda, res_cur, sqrt(dn));
+#endif
+                    if(sqrt(dn) < 1e-9*(1.0+fabs(res_cur))) break; // сошлось
+                } else {
+                    lambda*=10.0;
+#ifdef XDBG
+                    printf("[adm] LM it=%d attempt=%d REJECT lambda->%.1e res_new=%.8f\n",
+                           it, attempt, lambda, res_new);
+#endif
+                }
+            } else {
+                lambda*=100.0;
+#ifdef XDBG
+                printf("[adm] LM it=%d attempt=%d SINGULAR lambda->%.1e\n", it, attempt, lambda);
+#endif
+            }
+        }
+        if(!accepted) break;      /* дальше уменьшать нечем */
+        if(lambda > 1e12) break;  /* застряли */
     }
-    vec3_t r_ref={x[0],x[1],x[2]}, v_ref={x[3],x[4],x[5]};
+    *res_out = res_cur;
+}
+
+iod_status_t iod_admissible(const azel_t obs[], const vec3_t sta_eci[], int n_obs, double mu, orbit_state_t* result){
+    if(n_obs<3) return IOD_ERR_TOO_FEW_OBS;
+    if(n_obs>361) n_obs=361;
+    int mid=n_obs/2;
+    vec3_t los; azel_to_los_adm(obs[mid].azimuth, obs[mid].elevation, &sta_eci[mid], &los);
+    double rho_min, rho_max;
+    if(rho_bounds_analytic(&los, &sta_eci[mid], &rho_min,&rho_max)!=0) return IOD_ERR_NO_REAL_SOLUTION;
+    // sample 1000 in the admissible region, keep the K best distinct samples
+    const int N_SAMPLE=1000, K_STARTS=5;
+    double rhos[1000], rhodots[1000];
+    uint64_t seed = 42 + (uint64_t)(fabs(obs[mid].azimuth)*1e6) + (uint64_t)(fabs(obs[mid].elevation)*1e6);
+    if(seed==0) seed=12345;
+    for(int i=0;i<N_SAMPLE;i++){
+        double rho = rand_uni(&seed, rho_min, rho_max);
+        double r = sqrt(rho*rho + 2*rho*vec3_dot(&los,&sta_eci[mid]) + vec3_dot(&sta_eci[mid],&sta_eci[mid]));
+        double v_esc = sqrt(2*mu / fmax(r, RE));
+        double rhodot = rand_uni(&seed, -v_esc, v_esc);
+        rhos[i]=rho; rhodots[i]=rhodot;
+    }
+    double ts_mid = obs[mid].timestamp;
+    double cand_res[K_STARTS], cand_rho[K_STARTS], cand_rhodot[K_STARTS];
+    int n_cand=0;
+    double best_res_all=1e99;
+    for(int i=0;i<N_SAMPLE;i++){
+        double rho=rhos[i], rhodot=rhodots[i];
+        vec3_t r = {sta_eci[mid].x + rho*los.x, sta_eci[mid].y + rho*los.y, sta_eci[mid].z + rho*los.z};
+        vec3_t v = {rhodot*los.x, rhodot*los.y, rhodot*los.z};
+        double res=0;
+        int complete=1;
+        for(int k=0;k<n_obs;k++){
+            double dt=obs[k].timestamp - ts_mid;
+            vec3_t rp,vp; kepler_propagate_adm(&r,&v,dt,mu,&rp,&vp);
+            double azc,elc; compute_azel_adm(&rp,&sta_eci[k],&azc,&elc);
+            double daz=obs[k].azimuth - azc; while(daz>M_PI) daz-=2*M_PI; while(daz<-M_PI) daz+=2*M_PI;
+            double del=obs[k].elevation - elc;
+            res+= daz*daz + del*del;
+            if(res>best_res_all){ complete=0; break; } // early exit
+        }
+        if(!complete) continue; // обрезанный sample: его res неполон, в топ-K не годится
+        if(res<best_res_all) best_res_all=res;
+        /* дедупликация: близкие (rho, rhodot) ведут в один и тот же базис attraction */
+        int dup=0;
+        for(int c=0;c<n_cand;c++)
+            if(fabs(cand_rho[c]-rho)<150.0 && fabs(cand_rhodot[c]-rhodot)<0.5){ dup=1; break; }
+        if(dup) continue;
+        if(n_cand<K_STARTS){
+            cand_res[n_cand]=res; cand_rho[n_cand]=rho; cand_rhodot[n_cand]=rhodot; n_cand++;
+        } else {
+            int w=0; for(int c=1;c<K_STARTS;c++) if(cand_res[c]>cand_res[w]) w=c;
+            if(res<cand_res[w]){ cand_res[w]=res; cand_rho[w]=rho; cand_rhodot[w]=rhodot; }
+        }
+    }
+#ifdef XDBG
+    printf("[adm] best_res_all=%.6f rho_bounds=[%.1f, %.1f] n_cand=%d\n",
+           best_res_all, rho_min, rho_max, n_cand);
+    for(int c=0;c<n_cand;c++)
+        printf("[adm] cand %d rho=%.1f rhodot=%.3f res=%.4f\n", c, cand_rho[c], cand_rhodot[c], cand_res[c]);
+#endif
+    if(n_cand==0) return IOD_ERR_NO_REAL_SOLUTION;
+    /* multi-start: уточняем каждого кандидата демпфированным ГН, берём лучший финал */
+    double best_x[6]={0,0,0,0,0,0}; double best_final=1e99;
+    for(int c=0;c<n_cand;c++){
+        double x[6]={sta_eci[mid].x + cand_rho[c]*los.x,
+                     sta_eci[mid].y + cand_rho[c]*los.y,
+                     sta_eci[mid].z + cand_rho[c]*los.z,
+                     cand_rhodot[c]*los.x,
+                     cand_rhodot[c]*los.y,
+                     cand_rhodot[c]*los.z};
+        double res_final;
+        adm_refine_lm(x, obs, sta_eci, n_obs, mu, &res_final);
+        if(res_final<best_final){ best_final=res_final; for(int i=0;i<6;i++) best_x[i]=x[i]; }
+    }
+#ifdef XDBG
+    printf("[adm] best_final=%.8f\n", best_final);
+#endif
+    vec3_t r_ref={best_x[0],best_x[1],best_x[2]}, v_ref={best_x[3],best_x[4],best_x[5]};
     double rn=vec3_norm(&r_ref); if(rn < RE) return IOD_ERR_NEGATIVE_RANGE;
     vec3_t h; vec3_cross(&r_ref,&v_ref,&h); double h2=vec3_dot(&h,&h); double v2=vec3_dot(&v_ref,&v_ref);
     double eps=v2/2 - mu/rn; double a = fabs(eps)>1e-12 ? -mu/(2*eps):1e10; if(a<=0) return IOD_ERR_NEGATIVE_SMA;
     double e=sqrt(fmax(0,1 - h2/(mu*a))); if(e<0||e>=1) return IOD_ERR_ECCENTRICITY;
-    // if BLS gave insane, fallback to best_r
-    if(!isfinite(r_ref.x)) { r_ref=best_r; v_ref=best_v; }
-    result->position=r_ref; result->velocity=v_ref; result->epoch=t_mid;
+    if(!isfinite(r_ref.x)) return IOD_ERR_NO_REAL_SOLUTION;
+    result->position=r_ref; result->velocity=v_ref; result->epoch=ts_mid;
     return IOD_SUCCESS;
 }

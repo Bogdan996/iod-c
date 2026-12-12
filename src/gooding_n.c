@@ -144,7 +144,11 @@ iod_status_t iod_gooding_n(const azel_t obs[], const vec3_t site[], int n,
     for (int it = 0; it < 20; it++) {
         gn_resid(rho1, rhoN, obs, site, n, mu, y);
 #ifdef XDBG
-        fprintf(stderr, "[gn] it=%d rho1=%.1f rhoN=%.1f |y|=%.3e\n", it, rho1, rhoN, sqrt(yn));
+        {
+            double yn = 0;
+            for (int i = 0; i < 2*m; i++) yn += y[i]*y[i];
+            fprintf(stderr, "[gn] it=%d rho1=%.1f rhoN=%.1f |y|=%.3e\n", it, rho1, rhoN, sqrt(yn));
+        }
 #endif
         double h1 = 1e-3*(1.0+fabs(rho1)), hN = 1e-3*(1.0+fabs(rhoN));
         double yp[722];

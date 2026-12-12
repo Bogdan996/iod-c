@@ -144,6 +144,84 @@ void observation_jacobian_c(const vec3_t* r, const vec3_t* v, double dt,
     }
 }
 
+/* Финальная доводка предварительной орбиты: демпфированный Гаусс–Ньютон
+ * (метод Левенберга–Марквардта) по ВСЕМ наблюдениям дуги, минимизирующий
+ * сумму квадратных невязок az/el. Предварительные решения методов (растр,
+ * полиномиальные атрибутаблы, связка интегралов Кеплера) ограничены точностью
+ * полиномиальной аппроксимации наблюдений; доводка по исходным наблюдениям
+ * снимает это ограничение: на чистых данных невязка стремится к машинному
+ * нулю.
+ * Принимается только шаг, уменьшающий невязку (защита от расходимости).
+ * Обновляет *r, *v на месте; возвращает финальную невязку (сумму кв.). */
+double iodx_refine_ls(vec3_t* r, vec3_t* v, double t_ref,
+                      const azel_t obs[], const vec3_t sta[], int n, double mu,
+                      int max_iter) {
+    if (n < 3 || n > 361) return 1e99;
+    double x[6] = {r->x, r->y, r->z, v->x, v->y, v->z};
+    double res_cur = iodx_total_res2(r, v, t_ref, obs, sta, n, mu);
+    double lambda = 1e-3;
+    double y[722], H[722][6];
+    int rows = 2 * n;
+    for (int it = 0; it < max_iter; it++) {
+        for (int i = 0; i < n; i++) {
+            double dt = obs[i].timestamp - t_ref;
+            vec3_t r0 = {x[0], x[1], x[2]}, v0 = {x[3], x[4], x[5]};
+            vec3_t rp, vp;
+            iodx_propagate(&r0, &v0, dt, mu, &rp, &vp);
+            double azc, elc;
+            iodx_azel(&rp, &sta[i], &azc, &elc);
+            y[2 * i] = iodx_daz(obs[i].azimuth, azc);
+            y[2 * i + 1] = obs[i].elevation - elc;
+            double Hi[2][6];
+            observation_jacobian_c(&r0, &v0, dt, &sta[i], mu, Hi);
+            for (int k = 0; k < 6; k++) { H[2 * i][k] = Hi[0][k]; H[2 * i + 1][k] = Hi[1][k]; }
+        }
+        double HtH[6][6] = {{0,0,0,0,0,0},{0,0,0,0,0,0},{0,0,0,0,0,0},
+                            {0,0,0,0,0,0},{0,0,0,0,0,0},{0,0,0,0,0,0}};
+        double Hty[6] = {0, 0, 0, 0, 0, 0};
+        for (int i = 0; i < rows; i++)
+            for (int j = 0; j < 6; j++) {
+                Hty[j] += H[i][j] * y[i];
+                for (int k = 0; k < 6; k++) HtH[j][k] += H[i][j] * H[i][k];
+            }
+        int accepted = 0;
+        for (int attempt = 0; attempt < 8 && !accepted; attempt++) {
+            double A[6][6];
+            for (int j = 0; j < 6; j++)
+                for (int k = 0; k < 6; k++) A[j][k] = HtH[j][k];
+            for (int j = 0; j < 6; j++) A[j][j] = HtH[j][j] * (1.0 + lambda) + 1e-12;
+            double inv[6][6];
+            if (mat6_inv(A, inv) == 0) {
+                double dx[6] = {0, 0, 0, 0, 0, 0};
+                for (int i = 0; i < 6; i++)
+                    for (int k = 0; k < 6; k++) dx[i] += inv[i][k] * Hty[k];
+                double xnew[6];
+                for (int i = 0; i < 6; i++) xnew[i] = x[i] + dx[i];
+                vec3_t rn = {xnew[0], xnew[1], xnew[2]};
+                vec3_t vn = {xnew[3], xnew[4], xnew[5]};
+                double res_new = iodx_total_res2(&rn, &vn, t_ref, obs, sta, n, mu);
+                if (res_new < res_cur) {
+                    double dn = 0;
+                    for (int i = 0; i < 6; i++) { double d = xnew[i] - x[i]; dn += d * d; x[i] = xnew[i]; }
+                    res_cur = res_new;
+                    lambda = fmax(lambda * 0.1, 1e-12);
+                    accepted = 1;
+                    if (sqrt(dn) < 1e-10 * (1.0 + fabs(res_cur))) break; /* сошлось */
+                } else {
+                    lambda *= 10.0;
+                }
+            } else {
+                lambda *= 100.0;
+            }
+        }
+        if (!accepted) break;
+        if (lambda > 1e12) break;
+    }
+    r->x = x[0]; r->y = x[1]; r->z = x[2];
+    v->x = x[3]; v->y = x[4]; v->z = x[5];
+    return res_cur;
+}
+
 /* ======================================================================
  * Устойчивое ядро семейства Гаусса.
  *

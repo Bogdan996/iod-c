@@ -198,6 +198,11 @@ iod_status_t iod_circular(const azel_t obs[3], const vec3_t site[3], double mu, 
     result->position.x=rv[0]; result->position.y=rv[1]; result->position.z=rv[2];
     result->velocity.x=rv[3]; result->velocity.y=rv[4]; result->velocity.z=rv[5];
     result->epoch=obs[1].timestamp;
+    /* Финальная доводка по исходным 3 наблюдениям (аналогично doubleR):
+     * Herrick-Gibbs на короткой дуге даёт ~0.1-0.2 км ошибки скорости;
+     * LM по угловым наблюдениям доводит до машинного нуля на чистых данных. */
+    iodx_refine_ls(&result->position, &result->velocity, result->epoch,
+                   obs, site, 3, mu, 50);
     double rnorm=vec3_norm(&result->position);
     if(rnorm < RE) return IOD_ERR_NEGATIVE_RANGE;
     if(ecc<0 || ecc>=1) return IOD_ERR_ECCENTRICITY;
