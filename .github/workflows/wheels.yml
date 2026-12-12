@@ -1,0 +1,69 @@
+name: wheels
+
+# Build platform-specific binary wheels (and an sdist) for every push/PR, and
+# publish to PyPI on version tags (v*).  The C library is compiled during the
+# wheel build (see setup.py -> BuildPyWithNative), so each runner just needs a
+# C compiler, which cibuildwheel provides per platform.
+
+on:
+  push:
+    branches: [master]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  wheels:
+    name: wheels (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build wheels with cibuildwheel
+        uses: pypa/cibuildwheel@v2.22
+        env:
+          # Build a wide, modern range of CPython versions.
+          CIBW_BUILD: "cp39-* cp310-* cp311-* cp312-* cp313-*"
+          # macOS: build both Intel and Apple Silicon wheels.
+          CIBW_ARCHS_MACOS: "x86_64 arm64"
+          # Do not let cibuildwheel install/upgrade the build deps from a
+          # separate step; the PEP 517 build backend handles it.
+          CIBW_BUILD_FRONTEND: "build"
+
+      - name: Build sdist
+        run: python -m build --sdist
+        if: matrix.os == 'ubuntu-latest'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.os }}
+          path: dist/*
+
+  publish:
+    name: publish to PyPI
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [wheels]
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write   # required for trusted publishing (OIDC)
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+
+      - name: Publish to PyPI (trusted publishing)
+        uses: pypa/gh-action-pypi-publish@release/v1
+        # NOTE: configure this package as a "trusted publisher" for the
+        # GitHub repo on pypi.org (Project -> Publishing) before first use,
+        # or publish the first release manually with twine (see README).

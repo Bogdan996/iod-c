@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "iod-c"
+version = "1.0.0"
+description = "Angles-only Initial Orbit Determination (IOD) methods in C — Python bindings to the iod-c library"
+readme = "README.md"
+requires-python = ">=3.8"
+license = { text = "MIT" }
+authors = [{ name = "Bogdan Donchenko", email = "bogdan.donchenko@example.com" }]
+keywords = [
+    "astrodynamics",
+    "orbit-determination",
+    "iod",
+    "angles-only",
+    "kepler",
+    "orbital-mechanics",
+    "c99",
+]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: C",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Astronomy",
+    "Topic :: Scientific/Engineering :: Physics",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/Bogdan996/iod-c"
+Repository = "https://github.com/Bogdan996/iod-c"
+Issues = "https://github.com/Bogdan996/iod-c/issues"
+
+[tool.setuptools]
+packages = ["iodc"]
+include-package-data = true
+
+[tool.setuptools.package-data]
+iodc = ["_iodc.dll", "_iodc.so", "_iodc.dylib"]

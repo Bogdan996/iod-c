@@ -1,0 +1,12 @@
+# Source distribution contents for iod-c.
+include README.md
+include README.ru.md
+include LICENSE
+include Makefile
+recursive-include iodc *.py
+recursive-include src *.c
+recursive-include include *.h
+recursive-include tests *.py *.c
+# Never ship compiled artifacts inside the sdist (they are rebuilt on install).
+global-exclude *.o *.obj *.so *.dll *.dylib *.pyd *.a
+global-exclude __pycache__ *.pyc

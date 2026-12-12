@@ -159,6 +159,63 @@ gcc -O2 -Iinclude example.c build\libiod.dll -o example -lm
 
 ---
 
+## Python package (pip)
+
+The same library is available from Python as [`iod-c`](https://pypi.org/project/iod-c/)
+(import name `iodc`) — a thin `ctypes` wrapper over the compiled C library.
+No Python build dependencies; the C sources are compiled during `pip install`,
+or you get a pre-built binary wheel.
+
+```bash
+pip install iod-c
+```
+
+```python
+import iodc
+
+# Observations: (timestamp_s, azimuth_rad, elevation_rad)
+# Station ECI positions (km), one per observation.
+obs  = [(0.0, 0.785, 0.436), (120.0, 0.829, 0.558), (240.0, 0.872, 0.523)]
+site = [(4200.0, 2500.0, 4600.0),
+        (4195.0, 2508.0, 4603.0),
+        (4190.0, 2516.0, 4606.0)]
+
+res = iodc.double_r(obs, site)          # or iodc.determine("double_r", obs, site)
+if res.ok:
+    print("r (km):", res.position)
+    print("v (km/s):", res.velocity)
+    kep = iodc.to_keplerian(res)        # classical elements (angles in rad)
+else:
+    print("failed:", iodc.status_string(res.status))
+```
+
+Every C method is exposed as a same-named function (`iodc.gauss`,
+`iodc.gooding`, `iodc.fg_series`, …; see `iodc.methods()`) plus a generic
+`iodc.determine(name, obs, site)`. Inputs accept any sequence of 3-number rows
+(lists, tuples, `numpy` arrays). Results are an `OrbitState(position, velocity,
+epoch, status)`; `status_string()` maps codes, `to_keplerian()` converts to
+classical elements.
+
+### Build / publish the wheel locally
+
+```bash
+python -m build --wheel          # -> dist/iod_c-<ver>-cpXY-<abi>-<platform>.whl
+pip install dist/*.whl
+python tests/test_binding_smoke.py
+```
+
+The wheel is platform-specific (it bundles the compiled `_iodc` shared library).
+Binary wheels for Windows/macOS/Linux are produced by the `wheels` GitHub
+Actions workflow (cibuildwheel). To publish a release:
+
+```bash
+python -m build                  # sdist + wheel
+twine upload dist/*              # first release; then configure a PyPI trusted
+                                 # publisher so CI publishes on version tags
+```
+
+---
+
 ## Testing
 
 Two test suites are provided:

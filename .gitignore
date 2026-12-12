@@ -11,6 +11,12 @@ __pycache__/
 *.pyc
 *.pyo
 
+# Python packaging artefacts
+dist/
+*.egg-info/
+*.egg
+*.pyd
+
 # OS
 .DS_Store
 Thumbs.db

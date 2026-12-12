@@ -162,6 +162,63 @@ gcc -O2 -Iinclude example.c build\libiod.dll -o example -lm
 
 ---
 
+## Python-пакет (pip)
+
+Та же библиотека доступна из Python как [`iod-c`](https://pypi.org/project/iod-c/)
+(импорт — `iodc`): тонкая обёртка над скомпилированной C-библиотекой через
+`ctypes`. Зависимостей для сборки Python нет; исходники C компилируются прямо
+во время `pip install`, либо вы получаете готовое бинарное wheel.
+
+```bash
+pip install iod-c
+```
+
+```python
+import iodc
+
+# Наблюдения: (метка_времени_с, азимут_рад, высота_рад)
+# Позиции станции в ECI (км), по одной на каждое наблюдение.
+obs  = [(0.0, 0.785, 0.436), (120.0, 0.829, 0.558), (240.0, 0.872, 0.523)]
+site = [(4200.0, 2500.0, 4600.0),
+        (4195.0, 2508.0, 4603.0),
+        (4190.0, 2516.0, 4606.0)]
+
+res = iodc.double_r(obs, site)          # либо iodc.determine("double_r", obs, site)
+if res.ok:
+    print("r (км):", res.position)
+    print("v (км/с):", res.velocity)
+    kep = iodc.to_keplerian(res)        # классические элементы (углы в рад)
+else:
+    print("сбой:", iodc.status_string(res.status))
+```
+
+Каждый C-метод доступен как функция с тем же именем (`iodc.gauss`,
+`iodc.gooding`, `iodc.fg_series`, …; см. `iodc.methods()`) плюс универсальный
+`iodc.determine(name, obs, site)`. На вход подходят любые последовательности из
+трёх чисел (списки, кортежи, массивы `numpy`). Результат — `OrbitState
+(position, velocity, epoch, status)`; `status_string()` расшифровывает коды,
+`to_keplerian()` переводит в классические элементы.
+
+### Сборка / публикация wheel локально
+
+```bash
+python -m build --wheel          # -> dist/iod_c-<вер>-cpXY-<abi>-<платформа>.whl
+pip install dist/*.whl
+python tests/test_binding_smoke.py
+```
+
+Wheel платформозависимый (содержит скомпилированную разделяемую библиотеку
+`_iodc`). Бинарные wheel для Windows/macOS/Linux собирает workflow `wheels`
+(GitHub Actions, cibuildwheel). Для публикации релиза:
+
+```bash
+python -m build                  # sdist + wheel
+twine upload dist/*              # первый релиз; далее настройте PyPI trusted
+                                 # publisher, чтобы CI публиковал по тегам
+```
+
+---
+
 ## Тестирование
 
 Два набора тестов:
