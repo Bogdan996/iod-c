@@ -2,6 +2,11 @@
 
 **Angles-only Initial Orbit Determination (IOD) methods in C.**
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Language: C99](https://img.shields.io/badge/language-C99-blue.svg)]()
+[![Dependencies: none](https://img.shields.io/badge/dependencies-none-lightgrey.svg)]()
+[![Ideal arc: 16/16 ≤ 20 m](https://img.shields.io/badge/ideal%20arc-16%2F16%20%E2%89%A4%2020%20m-brightgreen.svg)](#test-results-ideal-noiseless-two-body-arc-tolerance-100-km)
+
 A small, self-contained C99 library implementing angles-only Initial Orbit
 Determination methods — the classical group A (Gauss, Gooding, Laplace,
 Escobal/Double-R, Circular), N-observation methods (FG-Series,
@@ -16,6 +21,36 @@ methods that are *not* IOD — Batch Least Squares, EKF, UKF, Kalman filter,
 finite-difference correction and the phased-array noise model — are
 intentionally excluded (see the source project `monte_iod` and
 `docs/Methods_Verification.md`).
+
+---
+
+## Why iod-c?
+
+Angles-only IOD is a well-studied problem and several resources exist — but
+most are textbook companions (e.g. [CelesTrak's *Fundamentals of
+Astrodynamics*](https://github.com/CelesTrak/fundamentals-of-astrodynamics)
+code: multi-language, with acknowledged cross-language discrepancies in the
+angles-only routines), full orbit-determination suites (e.g.
+[orbdetpy](https://github.com/ut-astria/orbdetpy): Python, centred on
+propagation + filtering/refinement), or single-method repos.
+
+`iod-c` is — to our knowledge — the only **focused, dependency-free C99 library
+that collects 16 angles-only IOD methods behind one consistent API**: from the
+classical Gauss / Laplace / Gooding / Escobal-Double-R / Circular, through
+N-observation methods (FG-Series, MultiLaplace, Admissible Regions, Systematic
+Range, KI-Link-2), to the extended Baker-Jacoby / Der-Gauss / Gooding-N /
+Mossotti. Every method is validated to converge to ≤ 20 m on ideal two-body
+arcs (results table below), which makes the library useful as a **benchmarking
+and method-selection harness** for Monte-Carlo orbit-determination studies —
+not yet another OD framework.
+
+* **No dependencies** — plain C99 + libm. Trivial to vendor into C/C++, to use
+  in embedded/real-time contexts, or to call from Python / Rust / Julia via FFI.
+* **Consistent API** — one signature for all 16 methods, uniform `iod_status_t`
+  error codes, physical-plausibility validation on every result.
+* **Correctness-first** — the universal-Kepler propagator and the robust Gauss
+  `r2`-solver are documented and verified against exact Kepler propagation to
+  ~1e-11 km (see *Convergence on ideal data* below).
 
 ---
 
