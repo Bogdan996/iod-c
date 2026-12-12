@@ -34,9 +34,12 @@ jobs:
           CIBW_BUILD: "cp39-* cp310-* cp311-* cp312-* cp313-*"
           # macOS: build both Intel and Apple Silicon wheels.
           CIBW_ARCHS_MACOS: "x86_64 arm64"
-          # Do not let cibuildwheel install/upgrade the build deps from a
-          # separate step; the PEP 517 build backend handles it.
-          CIBW_BUILD_FRONTEND: "build"
+          # Build without PEP 517 isolation. The manylinux containers on the
+          # runners have intermittently broken DNS, and an isolated build env
+          # would then fail to download setuptools/wheel. With --no-isolation
+          # the build uses the interpreter's own environment, which already
+          # provides both (manylinux images, host Python on macOS/Windows).
+          CIBW_BUILD_FRONTEND: "build; args: --no-isolation"
 
       - name: Build sdist
         if: matrix.os == 'ubuntu-latest'

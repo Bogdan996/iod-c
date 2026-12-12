@@ -8,6 +8,7 @@ the resulting shared library next to the Python sources inside ``build_lib``.
 from __future__ import annotations
 
 import os
+import shlex
 import shutil
 import sys
 import sysconfig
@@ -80,6 +81,14 @@ class BuildPyWithNative(build_py):
             if sys.platform != "win32":
                 cmd.append("-fPIC")
             cmd += ["-I", INC_DIR] + sources + ["-shared", "-o", out]
+            if sys.platform == "darwin":
+                # Honor cross-compilation flags: cibuildwheel sets ARCHFLAGS
+                # (e.g. "-arch x86_64") when building an Intel wheel on an
+                # arm64 runner. Without this the dylib would come out in the
+                # host architecture and delocate would reject the wheel.
+                archflags = os.environ.get("ARCHFLAGS", "")
+                if archflags:
+                    cmd += shlex.split(archflags)
             if sys.platform != "win32":
                 cmd.append("-lm")
 
