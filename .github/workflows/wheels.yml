@@ -29,6 +29,10 @@ jobs:
 
       - name: Build wheels with cibuildwheel
         uses: pypa/cibuildwheel@v2.22
+        with:
+          # Put wheels in dist/ next to the sdist built below, so the
+          # upload-artifact step (path: dist/*) picks everything up.
+          output-dir: dist
         env:
           # Build a wide, modern range of CPython versions.
           CIBW_BUILD: "cp39-* cp310-* cp311-* cp312-* cp313-*"
@@ -54,6 +58,9 @@ jobs:
         with:
           name: dist-${{ matrix.os }}
           path: dist/*
+          # Fail loudly if a platform produced no artifacts (the default
+          # `warn` would let an empty release slip through to PyPI).
+          if-no-files-found: error
 
   publish:
     name: publish to PyPI
