@@ -32,16 +32,27 @@ def _candidate_paths():
 
 def load_library() -> ctypes.CDLL:
     """Return a :class:`ctypes.CDLL` for the iod-c shared library."""
+    errors = []
     for path in _candidate_paths():
         if os.path.exists(path):
             try:
                 return ctypes.CDLL(path)
-            except OSError:
-                continue
+            except OSError as exc:
+                # Keep the real load error (e.g. WinError 193 for a DLL of
+                # the wrong architecture) — a bare "not found" would hide it.
+                errors.append("%s: %s" % (path, exc))
+    hint = (" Install a wheel (`pip install iod-c`) or build it from the "
+            "repository root with `make dll` (produces build/libiod.dll|so).")
+    if errors:
+        raise OSError(
+            "iodc: found the iod-c shared library but could not load it — "
+            + "; ".join(errors)
+            + ". This usually means the library and this Python interpreter "
+            "have different architectures (e.g. a 64-bit DLL in a 32-bit "
+            "wheel)."
+        )
     raise OSError(
-        "iodc: compiled iod-c shared library not found. Install a wheel "
-        "(`pip install iod-c`) or build it from the repository root with "
-        "`make dll` (produces build/libiod.dll|so)."
+        "iodc: compiled iod-c shared library not found." + hint
     )
 
 

@@ -43,6 +43,11 @@ jobs:
           # (actions/runner-images#14790). 32-bit Linux wheels are rare in
           # practice anyway — cibuildwheel 3.0 dropped them from `auto`.
           CIBW_ARCHS_LINUX: "x86_64"
+          # Windows: 64-bit only. The gcc on the runner is 64-bit, so a
+          # win32 build would ship a 64-bit DLL inside a 32-bit wheel.
+          # 32-bit Windows is rare in practice (cibuildwheel 3.0 moves the
+          # same way).
+          CIBW_ARCHS_WINDOWS: "AMD64"
           # macOS: build both Intel and Apple Silicon wheels.
           CIBW_ARCHS_MACOS: "x86_64 arm64"
           # PEP 517 isolated build (default frontend).
