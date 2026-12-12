@@ -34,12 +34,12 @@ jobs:
           CIBW_BUILD: "cp39-* cp310-* cp311-* cp312-* cp313-*"
           # macOS: build both Intel and Apple Silicon wheels.
           CIBW_ARCHS_MACOS: "x86_64 arm64"
-          # Build without PEP 517 isolation. The manylinux containers on the
-          # runners have intermittently broken DNS, and an isolated build env
-          # would then fail to download setuptools/wheel. With --no-isolation
-          # the build uses the interpreter's own environment, which already
-          # provides both (manylinux images, host Python on macOS/Windows).
-          CIBW_BUILD_FRONTEND: "build; args: --no-isolation"
+          # PEP 517 isolated build (default frontend). The manylinux build
+          # needs network access to fetch setuptools/wheel into the build
+          # env; GitHub runner container DNS has been flaky at times — if the
+          # linux job fails with "Name or service not known" for pypi.org,
+          # re-run the job (it usually lands on a healthy runner).
+          CIBW_BUILD_FRONTEND: "build"
 
       - name: Build sdist
         if: matrix.os == 'ubuntu-latest'
