@@ -3,6 +3,7 @@ include README.md
 include README.ru.md
 include LICENSE
 include Makefile
+include .clang-format
 recursive-include iodc *.py
 recursive-include src *.c
 recursive-include include *.h

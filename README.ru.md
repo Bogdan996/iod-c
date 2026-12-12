@@ -118,6 +118,22 @@ ar rcs build\libiod.a build\*.o
 
 ---
 
+## Стиль кода
+
+Исходники на C следуют принятому стилю C99 — отступы в 4 пробела,
+ограничение в 80 колонок, K&R-фигурные скобки, фигурные скобки у каждого
+тела управляющей конструкции (даже если в ней один оператор),
+идентификаторы в `snake_case` — и форматируются
+[`clang-format`](https://clang.llvm.org/docs/ClangFormat.html):
+
+```bash
+clang-format -i --style=file src/*.c include/*.h tests/*.c
+```
+
+Конфигурация — в [`.clang-format`](.clang-format).
+
+---
+
 ## Пример использования (C)
 
 ```c

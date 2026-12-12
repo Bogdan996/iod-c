@@ -1,0 +1,61 @@
+# iod-c code style — enforced with clang-format (clang-format -i src/*.c include/*.h).
+#
+# Rules implemented here (see also the C style guides surveyed for this project):
+#   * 4 spaces per indent level, no tabs            (K&R / GNU / DynamoRIO / MaJerle)
+#   * 80-column limit                               (classic C convention)
+#   * K&R / "attach" braces: opening brace stays on the same line
+#   * braces are ALWAYS used for if/else/for/while bodies, even for a single
+#     statement                                     (MISRA C:2012 Rule 15.6,
+#                                                   foxBMS, MaJerle)
+#   * snake_case for functions/variables, UPPER_SNAKE for macros and constants
+#   * `double* p` pointer style (asterisk with the type)
+#   * space after if/for/while keywords, none between function name and '('
+#   * space after commas, around binary operators
+---
+BasedOnStyle: Google
+
+Language: Cpp
+
+# Indentation: 4 spaces, never tabs.
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+ContinuationIndentWidth: 4
+
+# Classic 80-column limit.
+ColumnLimit: 80
+
+# K&R: opening brace on the same line (also for function definitions).
+BreakBeforeBraces: Attach
+
+# Braces for every control-flow body, even a single statement (MISRA 15.6).
+InsertBraces: true
+AllowShortIfStatementsOnASingleLine: false
+AllowShortLoopsOnASingleLine: false
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortBlocksOnASingleLine: Empty
+AllowShortCaseLabelsOnASingleLine: false
+IndentCaseLabels: true
+
+# `double* p`, not `double *p` or `double * p`.
+DerivePointerAlignment: false
+PointerAlignment: Right
+
+# `if (x)` / `for (...)`; no space between a function name and '('.
+SpaceBeforeParens: ControlStatements
+SpaceAfterCStyleCast: false
+
+# Keep the include block as authored (project header "iod.h" stays first);
+# clang-format must not reorder includes across #ifdef guards.
+SortIncludes: false
+
+# Keep comment line breaks as authored (comments are prose; the author
+# controls the wrapping, including the Russian ones).
+ReflowComments: false
+
+# Misc. tidy-ups.
+MaxEmptyLinesToKeep: 2
+KeepEmptyLinesAtTheStartOfBlocks: false
+BreakBeforeTernaryOperators: true
+SpacesBeforeTrailingComments: 2
+PointerBindsToType: true

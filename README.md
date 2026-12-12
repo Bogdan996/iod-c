@@ -116,6 +116,21 @@ external dependencies.
 
 ---
 
+## Code style
+
+C sources follow a conventional C99 style — 4-space indents, 80-column
+limit, K&R braces, braces for every control-flow body (even a single
+statement), `snake_case` identifiers — and are formatted with
+[`clang-format`](https://clang.llvm.org/docs/ClangFormat.html):
+
+```bash
+clang-format -i --style=file src/*.c include/*.h tests/*.c
+```
+
+The configuration lives in [`.clang-format`](.clang-format).
+
+---
+
 ## Usage example (C)
 
 ```c

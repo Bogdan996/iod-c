@@ -1,7 +1,8 @@
 #include "iod.h"
 #include <math.h>
 
-static void azel_to_los_gd(double az, double el, const vec3_t* station_eci, vec3_t* los_eci) {
+static void azel_to_los_gd(double az, double el, const vec3_t *station_eci,
+                           vec3_t *los_eci) {
     vec3_t sez;
     sez.x = -cos(el) * cos(az);
     sez.y = cos(el) * sin(az);
@@ -15,9 +16,13 @@ static void azel_to_los_gd(double az, double el, const vec3_t* station_eci, vec3
     vec3_cross(&k, &z, &east);
     double east_norm = vec3_norm(&east);
     if (east_norm > 1e-15) {
-        east.x /= east_norm; east.y /= east_norm; east.z /= east_norm;
+        east.x /= east_norm;
+        east.y /= east_norm;
+        east.z /= east_norm;
     } else {
-        east.x = 0.0; east.y = 1.0; east.z = 0.0;
+        east.x = 0.0;
+        east.y = 1.0;
+        east.z = 0.0;
     }
     vec3_cross(&east, &z, &south);
     los_eci->x = sez.x * south.x + sez.y * east.x + sez.z * z.x;
@@ -26,20 +31,24 @@ static void azel_to_los_gd(double az, double el, const vec3_t* station_eci, vec3
 }
 
 iod_status_t iod_gooding(const azel_t obs[3], const vec3_t station_eci[3],
-                         double mu, orbit_state_t* result) {
+                         double mu, orbit_state_t *result) {
     vec3_t L[3];
-    for (int i = 0; i < 3; i++)
-        azel_to_los_gd(obs[i].azimuth, obs[i].elevation, &station_eci[i], &L[i]);
+    for (int i = 0; i < 3; i++) {
+        azel_to_los_gd(obs[i].azimuth, obs[i].elevation, &station_eci[i],
+                       &L[i]);
+    }
 
     double tau1 = obs[0].timestamp - obs[1].timestamp;
     double tau3 = obs[2].timestamp - obs[1].timestamp;
 
     double total_arc_deg = 0.0;
     for (int i = 0; i < 3; i++) {
-        double sep = angular_separation(&L[i], &L[(i+1)%3]);
+        double sep = angular_separation(&L[i], &L[(i + 1) % 3]);
         total_arc_deg += sep * IOD_RAD2DEG;
     }
-    if (total_arc_deg < 0.5) return IOD_ERR_SMALL_ARC;
+    if (total_arc_deg < 0.5) {
+        return IOD_ERR_SMALL_ARC;
+    }
 
     vec3_t L12, L23, L31;
     vec3_cross(&L[0], &L[1], &L12);
@@ -47,7 +56,9 @@ iod_status_t iod_gooding(const azel_t obs[3], const vec3_t station_eci[3],
     vec3_cross(&L[2], &L[0], &L31);
 
     double D0 = vec3_dot(&L[0], &L23);
-    if (fabs(D0) < 1e-20) return IOD_ERR_SINGULAR_MATRIX;
+    if (fabs(D0) < 1e-20) {
+        return IOD_ERR_SINGULAR_MATRIX;
+    }
 
     double D11 = vec3_dot(&station_eci[0], &L23);
     double D12 = vec3_dot(&station_eci[0], &L31);
@@ -62,14 +73,12 @@ iod_status_t iod_gooding(const azel_t obs[3], const vec3_t station_eci[3],
     /* Устойчивый поиск r2 (замена расходящейся итерации с фикс. точкой);
      * порядок f/g в решателе совпадает с порядком формул вывода метода
      * (4-й порядок — согласованно с семейством Escobal/Double-R). */
-    iodx_gauss_ctx_t ctx = {
-        D0, D11, D12, D13,
-        D21, D22, D23,
-        D31, D32, D33,
-        tau1, tau3, mu
-    };
+    iodx_gauss_ctx_t ctx = {D0,  D11, D12, D13,  D21,  D22, D23,
+                            D31, D32, D33, tau1, tau3, mu};
     double r2 = iodx_gauss_solve_r2(&ctx, &station_eci[1], &L[1], 1);
-    if (r2 <= 0.0) return IOD_ERR_ITERATIONS;
+    if (r2 <= 0.0) {
+        return IOD_ERR_ITERATIONS;
+    }
 
     /* Коэффициенты Лагранжа и дальности при найденном r2 (f/g 4-го
      * порядка — согласованно с решателем и семейством Escobal/Double-R). */
@@ -77,29 +86,33 @@ iod_status_t iod_gooding(const azel_t obs[3], const vec3_t station_eci[3],
     double r2_sixth = r2_cubed * r2_cubed;
     double t1_sq = tau1 * tau1;
     double t3_sq = tau3 * tau3;
-    double f1 = 1.0 - 0.5 * mu * t1_sq / r2_cubed
-               + (1.0 / 24.0) * mu * mu * t1_sq * t1_sq / r2_sixth;
-    double f3 = 1.0 - 0.5 * mu * t3_sq / r2_cubed
-               + (1.0 / 24.0) * mu * mu * t3_sq * t3_sq / r2_sixth;
-    double g1 = tau1 - (1.0 / 6.0) * mu * tau1 * t1_sq / r2_cubed
-               + (1.0 / 120.0) * mu * mu * tau1 * t1_sq * t1_sq / r2_sixth;
-    double g3 = tau3 - (1.0 / 6.0) * mu * tau3 * t3_sq / r2_cubed
-               + (1.0 / 120.0) * mu * mu * tau3 * t3_sq * t3_sq / r2_sixth;
+    double f1 = 1.0 - 0.5 * mu * t1_sq / r2_cubed +
+                (1.0 / 24.0) * mu * mu * t1_sq * t1_sq / r2_sixth;
+    double f3 = 1.0 - 0.5 * mu * t3_sq / r2_cubed +
+                (1.0 / 24.0) * mu * mu * t3_sq * t3_sq / r2_sixth;
+    double g1 = tau1 - (1.0 / 6.0) * mu * tau1 * t1_sq / r2_cubed +
+                (1.0 / 120.0) * mu * mu * tau1 * t1_sq * t1_sq / r2_sixth;
+    double g3 = tau3 - (1.0 / 6.0) * mu * tau3 * t3_sq / r2_cubed +
+                (1.0 / 120.0) * mu * mu * tau3 * t3_sq * t3_sq / r2_sixth;
 
     double denom = f1 * g3 - f3 * g1;
-    if (fabs(denom) < 1e-20) return IOD_ERR_SINGULAR_MATRIX;
+    if (fabs(denom) < 1e-20) {
+        return IOD_ERR_SINGULAR_MATRIX;
+    }
 
     double rho2 = (g3 * D12 - g1 * D32 - denom * D22) / (denom * D0);
     double rho1 = (denom * D21 - g3 * D11 + g1 * D31) / (g3 * D0);
     double rho3 = (g3 * D13 - denom * D23 - g1 * D33) / (g1 * D0);
-    if (rho1 < 0.0 || rho2 < 0.0 || rho3 < 0.0) return IOD_ERR_NEGATIVE_RANGE;
+    if (rho1 < 0.0 || rho2 < 0.0 || rho3 < 0.0) {
+        return IOD_ERR_NEGATIVE_RANGE;
+    }
 
     vec3_t r1 = {station_eci[0].x + rho1 * L[0].x,
                  station_eci[0].y + rho1 * L[0].y,
                  station_eci[0].z + rho1 * L[0].z};
     vec3_t r2v = {station_eci[1].x + rho2 * L[1].x,
-                 station_eci[1].y + rho2 * L[1].y,
-                 station_eci[1].z + rho2 * L[1].z};
+                  station_eci[1].y + rho2 * L[1].y,
+                  station_eci[1].z + rho2 * L[1].z};
     vec3_t r3 = {station_eci[2].x + rho3 * L[2].x,
                  station_eci[2].y + rho3 * L[2].y,
                  station_eci[2].z + rho3 * L[2].z};
