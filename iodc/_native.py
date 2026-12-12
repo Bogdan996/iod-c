@@ -10,7 +10,8 @@ from __future__ import annotations
 import ctypes
 import os
 
-# Candidate file names, most-bundled first.
+# Candidate file names: the wheel-bundled name first, then the
+# source-checkout build name.
 _LIB_NAMES = (
     "_iodc.dll",
     "_iodc.so",

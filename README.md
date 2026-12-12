@@ -196,7 +196,7 @@ else:
 ```
 
 The numbers in the snippet are illustrative; on arbitrary angles a solver may
-legitimately fail or return a meaningless orbit (see the note above the C
+legitimately fail or return a meaningless orbit (see the note after the C
 example).
 
 Every C method is exposed as a same-named function (`iodc.gauss`,

@@ -8,8 +8,8 @@ Two-body Kepler is used so the test is fully self-contained (no TLE files, no
 network, no skyfield).  The geometry (station basis, Az/El convention) matches
 the C library exactly.
 
-Run from clib/ (needs build/libiod.dll):
-    python test_realistic_ctypes.py
+Run from the repository root (needs build/libiod.dll):
+    python tests/test_realistic_ctypes.py
 """
 import ctypes
 import math
@@ -176,9 +176,7 @@ e = 0.001
 inc = math.radians(51.6)
 raan = math.radians(192.0)
 argp = math.radians(40.0)
-nu0 = math.radians(30.0)
-# Mean anomaly at the arc centre. Geometry selection (see tests/README or repo
-# history): the pass must be (1) SMOOTH — low-curvature az/el so that the
+# Geometry selection: the pass must be (1) SMOOTH — low-curvature az/el so that the
 # polynomial attributables of the N-observation methods (fg_series,
 # multilaplace, sysrange, ki_link2) are accurate; and (2) CLOSE ENOUGH for the
 # admissible-region random search to seed the true basin. A pass straight over
@@ -199,7 +197,6 @@ truth_v = []
 sta_pos = []
 obs_azel = []
 for off in offsets:
-    nu = nu0  # for a short arc we keep the same geometry; instead propagate
     # mean motion
     n_motion = math.sqrt(MU / a ** 3)
     M = M_center + n_motion * off
@@ -248,10 +245,11 @@ def mk_site(arr):
 
 azel_3 = mk_azel([mid - 1, mid, mid + 1])
 azel_n = mk_azel(list(range(n_obs)))
-# 4-точечные методы требуют СОСРЕДОТОЧЕННОГО подмножества наблюдений.
-# На короткой дуге с пиком у зенита кубический/квадратичный атрибутабл по
-# "[mid-2, mid-1, mid+1, mid+2]" (с дырой в вершине пролёта) даёт ложный корень;
-# подряд идущая четвёрка [mid-1, mid, mid+1, mid+2] сходится (проверено).
+# The 4-point methods require a CENTERED subset of observations.
+# On a short arc with a zenith peak, the cubic/quadratic attributables built on
+# "[mid-2, mid-1, mid+1, mid+2]" (with a hole at the apex of the pass) give a
+# false root; the consecutive quadruplet [mid-1, mid, mid+1, mid+2] converges
+# (verified).
 azel_4 = mk_azel([mid - 1, mid, mid + 1, mid + 2])
 
 site_3 = mk_site([mid - 1, mid, mid + 1])
