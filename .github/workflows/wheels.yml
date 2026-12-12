@@ -32,13 +32,16 @@ jobs:
         env:
           # Build a wide, modern range of CPython versions.
           CIBW_BUILD: "cp39-* cp310-* cp311-* cp312-* cp313-*"
+          # Linux: x86_64 only. The 32-bit (i686) build needs an i386
+          # container, and Docker 29.4.2 on the ubuntu-26.04 runner image
+          # denies socketcall(2) via seccomp, so i386 containers cannot
+          # resolve DNS and pip cannot fetch the build deps
+          # (actions/runner-images#14790). 32-bit Linux wheels are rare in
+          # practice anyway — cibuildwheel 3.0 dropped them from `auto`.
+          CIBW_ARCHS_LINUX: "x86_64"
           # macOS: build both Intel and Apple Silicon wheels.
           CIBW_ARCHS_MACOS: "x86_64 arm64"
-          # PEP 517 isolated build (default frontend). The manylinux build
-          # needs network access to fetch setuptools/wheel into the build
-          # env; GitHub runner container DNS has been flaky at times — if the
-          # linux job fails with "Name or service not known" for pypi.org,
-          # re-run the job (it usually lands on a healthy runner).
+          # PEP 517 isolated build (default frontend).
           CIBW_BUILD_FRONTEND: "build"
 
       - name: Build sdist
