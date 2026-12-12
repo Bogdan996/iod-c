@@ -3,8 +3,8 @@
 **Angles-only Initial Orbit Determination (IOD) methods in C.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Language: C99](https://img.shields.io/badge/language-C99-blue.svg)]()
-[![Dependencies: none](https://img.shields.io/badge/dependencies-none-lightgrey.svg)]()
+![Language: C99](https://img.shields.io/badge/language-C99-blue.svg)
+![Dependencies: none](https://img.shields.io/badge/dependencies-none-lightgrey.svg)
 [![Ideal arc: 17/17 ≤ 20 m](https://img.shields.io/badge/ideal%20arc-17%2F17%20%E2%89%A4%2020%20m-brightgreen.svg)](#test-results-ideal-noiseless-two-body-arc-tolerance-100-km)
 
 A small, self-contained C99 library implementing angles-only Initial Orbit
@@ -151,6 +151,12 @@ int main(void) {
 }
 ```
 
+The `obs`/`site` values above are illustrative. On arbitrary angles the
+solvers may legitimately fail to converge or return a physically meaningless
+orbit — always check the status code, and use the test arc from
+[Test results](#test-results-ideal-noiseless-two-body-arc-tolerance-100-km)
+as a reference geometry.
+
 Compile and link:
 
 ```bash
@@ -188,6 +194,10 @@ if res.ok:
 else:
     print("failed:", iodc.status_string(res.status))
 ```
+
+The numbers in the snippet are illustrative; on arbitrary angles a solver may
+legitimately fail or return a meaningless orbit (see the note above the C
+example).
 
 Every C method is exposed as a same-named function (`iodc.gauss`,
 `iodc.gooding`, `iodc.fg_series`, …; see `iodc.methods()`) plus a generic

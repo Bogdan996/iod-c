@@ -293,3 +293,8 @@ def _make_method(fn_name: str):
 
 for _name in list(_METHODS.keys()):
     _make_method(_name)
+
+# Make the generated per-method functions (gauss, gooding, ...) part of
+# `from iodc import *` as well. Aliases (doubleR, dergauss) are excluded —
+# the canonical names are listed by methods().
+__all__ += sorted(set(_METHODS) - {"doubleR", "dergauss"})
