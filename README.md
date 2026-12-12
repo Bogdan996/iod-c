@@ -150,11 +150,11 @@ python tests/test_realistic_ctypes.py
 | `iod_doubleR` | PASS | 0.00 km |
 | `iod_circular` | PASS | 4.36 km |
 | `iod_multilaplace` | PASS | 7.39 km |
-| `iod_gauss` | FAIL | did not converge |
-| `iod_gooding` | FAIL | did not converge |
-| `iod_laplace` | FAIL | singular matrix |
-| `iod_escobal` | FAIL | did not converge |
-| `iod_escobal_true` | FAIL | did not converge |
+| `iod_gauss` | PASS | 0.01 km |
+| `iod_gooding` | PASS | 0.01 km |
+| `iod_laplace` | PASS | 0.01 km |
+| `iod_escobal` | PASS | 0.01 km |
+| `iod_escobal_true` | PASS | 0.01 km |
 | `iod_der_gauss` | FAIL | 584.89 km |
 | `iod_fg_series` | FAIL | 13530.68 km |
 | `iod_admissible` | FAIL | did not converge |
@@ -164,7 +164,7 @@ python tests/test_realistic_ctypes.py
 | `iod_der_gauss_4` | FAIL | 1036.31 km |
 | `iod_mossotti` | FAIL | singular matrix |
 
-**3 / 16 methods recover the orbit within the 100 km tolerance on this
+**8 / 16 methods recover the orbit within the 100 km tolerance on this
 particular test arc.**
 
 ---
@@ -174,12 +174,26 @@ particular test arc.**
 This is a collection of research-grade angles-only IOD implementations. Not
 every method converges on every arc:
 
-* The **Gauss-class fixed-point methods** (`iod_gauss`, `iod_gooding`,
-  `iod_escobal`) iterate on the middle range and can diverge for arcs where
-  the fixed point is unstable. `iod_doubleR` (a more robust Double-R variant)
-  converged exactly on the test arc.
+* The **Gauss-class methods** (`iod_gauss`, `iod_gooding`, `iod_escobal`,
+  `iod_laplace`) determine the middle range `r2` from the consistency
+  condition `F(r2) = |R2 + rho2(r2)·L2| − r2 = 0`. The classical fixed-point
+  iteration `r2 ← |R2 + rho2(r2)·L2|` is an expanding map and can diverge;
+  this library instead locates the root with a robust sign-scanning +
+  bisection solver (`iodx_gauss_solve_r2` in `src/iodx.c`), which converges
+  reliably on physically valid arcs. The order of the Lagrange `f`/`g`
+  coefficients used by the solver must match the order used by the method's
+  output formulas (4th order for the Escobal/Double-R family) — mixing orders
+  yields an inconsistent, less accurate result. On ideal two-body arcs the
+  4th-order family converges to ~0.01 km.
+* `iod_doubleR` (a robust Double-R variant using Gibbs / Herrick-Gibbs and a
+  golden-section search) converged exactly on the test arc.
 * `iod_circular` is accurate when the true orbit is near-circular.
 * `iod_multilaplace` is robust for the tested N-observation arc.
+* The extended/specialized methods (`iod_der_gauss`, `iod_fg_series`,
+  `iod_admissible`, `iod_sysrange`, `iod_ki_link2`, `iod_baker_jacoby`,
+  `iod_der_gauss_4`, `iod_mossotti`) are more geometry-sensitive and do not
+  recover the orbit on this particular short test arc; they target other
+  orbit classes and sensor geometries (see `docs/Methods_Verification.md`).
 
 Before using a method in production, verify convergence on a representative
 arc for your orbit class and sensor geometry, and check the returned

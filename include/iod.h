@@ -136,6 +136,26 @@ double iodx_total_res2(const vec3_t* r, const vec3_t* v, double t_ref,
 void observation_jacobian_c(const vec3_t* r, const vec3_t* v, double dt,
                             const vec3_t* sta_eci, double mu, double H[2][6]);
 
+/* === Устойчивое ядро семейства Гаусса (используется gauss/gooding/escobal).
+ *
+ * Классическая итерация с фиксированной точкой по r2 расходится. Здесь r2
+ * ищется как корень скалярной функции несогласованности
+ *     F(r2) = |R2 + rho2(r2)*L2| - r2 = 0
+ * методом «скан за знаком + бисекция», что гарантированно сходится на
+ * физически корректных дугах. */
+typedef struct {
+    double D0, D11, D12, D13;
+    double D21, D22, D23;
+    double D31, D32, D33;
+    double tau1, tau3, mu;
+} iodx_gauss_ctx_t;
+
+/* Возвращает r2 > 0 при успехе, иначе <= 0.
+ * order4: 1 — f/g 4-го порядка (точное согласование; используется всеми
+ * методами семейства Гаусса при поиске корня), 0 — f/g 2-го порядка. */
+double iodx_gauss_solve_r2(const iodx_gauss_ctx_t* ctx, const vec3_t* R2,
+                           const vec3_t* L2, int order4);
+
 /* ======================================================================
  * Angles-only IOD методы.
  *

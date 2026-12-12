@@ -143,3 +143,112 @@ void observation_jacobian_c(const vec3_t* r, const vec3_t* v, double dt,
         H[1][i] = (el_p - el_m) / (2 * dx);
     }
 }
+
+/* ======================================================================
+ * Устойчивое ядро семейства Гаусса.
+ *
+ * Классическая итерация с фиксированной точкой
+ *     r2 <- |R2 + rho2(r2)*L2|
+ * расходится (отображение расширяющее). Вместо неё r2 ищется как корень
+ * скалярной функции несогласованности
+ *     F(r2) = |R2 + rho2(r2)*L2| - r2 = 0,
+ * где rho2(r2) вычисляется из D-матрицы и коэф. Лагранжа f/g. Поиск:
+ * скан по r2 в поисках смены знака + бисекция. Это гарантированно находит
+ * физический корень на корректных дугах.
+ * ====================================================================== */
+
+/* f/g коэффициенты для заданного r2. order4: 1 — 4-й порядок, 0 — 2-й.
+ * Возвращает 0 при успехе, -1 при ошибке. */
+static int iodx_fg(double r2, double tau1, double tau3, double mu, int order4,
+                   double* f1, double* f3, double* g1, double* g3) {
+    double r2_cubed = r2 * r2 * r2;
+    if (r2_cubed < 1e-30) return -1;
+    if (order4) {
+        double r2_sixth = r2_cubed * r2_cubed;
+        double t1s = tau1 * tau1, t3s = tau3 * tau3;
+        *f1 = 1.0 - 0.5 * mu * t1s / r2_cubed
+              + (1.0 / 24.0) * mu * mu * t1s * t1s / r2_sixth;
+        *f3 = 1.0 - 0.5 * mu * t3s / r2_cubed
+              + (1.0 / 24.0) * mu * mu * t3s * t3s / r2_sixth;
+        *g1 = tau1 - (1.0 / 6.0) * mu * tau1 * t1s / r2_cubed
+              + (1.0 / 120.0) * mu * mu * tau1 * t1s * t1s / r2_sixth;
+        *g3 = tau3 - (1.0 / 6.0) * mu * tau3 * t3s / r2_cubed
+              + (1.0 / 120.0) * mu * mu * tau3 * t3s * t3s / r2_sixth;
+    } else {
+        *f1 = 1.0 - 0.5 * mu * tau1 * tau1 / r2_cubed;
+        *f3 = 1.0 - 0.5 * mu * tau3 * tau3 / r2_cubed;
+        *g1 = tau1 - (1.0 / 6.0) * mu * tau1 * tau1 * tau1 / r2_cubed;
+        *g3 = tau3 - (1.0 / 6.0) * mu * tau3 * tau3 * tau3 / r2_cubed;
+    }
+    return 0;
+}
+
+/* rho2(r2) из D-матрицы. Возвращает rho2 или NAN при ошибке. */
+static double iodx_rho2_of_r2(const iodx_gauss_ctx_t* ctx, double r2, int order4) {
+    double f1, f3, g1, g3;
+    if (iodx_fg(r2, ctx->tau1, ctx->tau3, ctx->mu, order4, &f1, &f3, &g1, &g3) != 0)
+        return NAN;
+    double denom = f1 * g3 - f3 * g1;
+    if (fabs(denom) < 1e-20) return NAN;
+    double rho2 = (g3 * ctx->D12 - g1 * ctx->D32 - denom * ctx->D22) / (denom * ctx->D0);
+    if (rho2 < 0.0 || !isfinite(rho2)) return NAN;
+    return rho2;
+}
+
+/* F(r2) = |R2 + rho2(r2)*L2| - r2. NAN если r2 некорректен. */
+static double iodx_gauss_F(const iodx_gauss_ctx_t* ctx, const vec3_t* R2,
+                           const vec3_t* L2, double r2, int order4) {
+    double rho2 = iodx_rho2_of_r2(ctx, r2, order4);
+    if (!isfinite(rho2)) return NAN;
+    vec3_t r2v = {R2->x + rho2 * L2->x,
+                  R2->y + rho2 * L2->y,
+                  R2->z + rho2 * L2->z};
+    return vec3_norm(&r2v) - r2;
+}
+
+double iodx_gauss_solve_r2(const iodx_gauss_ctx_t* ctx, const vec3_t* R2,
+                           const vec3_t* L2, int order4) {
+    /* Диапазон скана: от ниже типичной LEO-высоты до за GEO, с запасом. */
+    double r_lo = 1000.0;
+    double r_hi = 200000.0;
+    const int N = 600;
+
+    /* 1) Скан в поисках смены знака F. */
+    double prev_r = r_lo;
+    double prev_F = iodx_gauss_F(ctx, R2, L2, prev_r, order4);
+    double lo = NAN, hi = NAN;
+    for (int i = 1; i <= N; i++) {
+        double r = r_lo + (r_hi - r_lo) * (double)i / (double)N;
+        double F = iodx_gauss_F(ctx, R2, L2, r, order4);
+        if (isfinite(F) && isfinite(prev_F) && prev_F * F <= 0.0 &&
+            !(prev_F == 0.0 && F == 0.0)) {
+            lo = prev_r; hi = r;
+            break;
+        }
+        prev_r = r; prev_F = F;
+    }
+    if (!isfinite(lo)) {
+        /* Не удалось найти смену знака — вернём отрицательный код. */
+        return -1.0;
+    }
+
+    /* 2) Бисекция. */
+    double F_lo = iodx_gauss_F(ctx, R2, L2, lo, order4);
+    for (int it = 0; it < 200; it++) {
+        double mid = 0.5 * (lo + hi);
+        double F_mid = iodx_gauss_F(ctx, R2, L2, mid, order4);
+        if (!isfinite(F_mid)) { hi = mid; continue; }
+        if (F_lo * F_mid <= 0.0) {
+            hi = mid;
+        } else {
+            lo = mid; F_lo = F_mid;
+        }
+        if (hi - lo < 1e-7) break;
+    }
+    double r2 = 0.5 * (lo + hi);
+    /* Финальная проверка: корень должен быть физическим. */
+    double F_root = iodx_gauss_F(ctx, R2, L2, r2, order4);
+    if (!isfinite(F_root) || fabs(F_root) > 1e-3) return -2.0;
+    if (r2 <= 0.0) return -3.0;
+    return r2;
+}

@@ -59,51 +59,60 @@ iod_status_t iod_gauss(const azel_t obs[3], const vec3_t station_eci[3],
     double D32 = vec3_dot(&station_eci[2], &L31);
     double D33 = vec3_dot(&station_eci[2], &L12);
 
-    double r2_sq = vec3_dot(&station_eci[1], &station_eci[1]);
+    /* Устойчивый поиск r2: замена расходящейся итерации с фиксированной
+     * точкой на корень функции несогласованности F(r2)=0 (скан + бисекция).
+     * Порядок f/g в решателе должен совпадать с порядком формул вывода
+     * метода (здесь — 4-й порядок, согласованно с семейством Escobal/Double-R). */
+    iodx_gauss_ctx_t ctx = {
+        D0, D11, D12, D13,
+        D21, D22, D23,
+        D31, D32, D33,
+        tau1, tau3, mu
+    };
+    double r2 = iodx_gauss_solve_r2(&ctx, &station_eci[1], &L[1], 1);
+    if (r2 <= 0.0) return IOD_ERR_ITERATIONS;
 
-    for (int iter = 0; iter < 50; iter++) {
-        double r2 = sqrt(r2_sq);
-        double r2_cubed = r2 * r2 * r2;
+    /* Коэффициенты Лагранжа и дальности при найденном r2 (f/g 4-го
+     * порядка — та же формулировка, что у Escobal/Double-R; на идеальных
+     * дугах даёт ошибку ~0.01 км вместо ~3 км у 2-го порядка). */
+    double r2_cubed = r2 * r2 * r2;
+    double r2_sixth = r2_cubed * r2_cubed;
+    double t1_sq = tau1 * tau1;
+    double t3_sq = tau3 * tau3;
+    double f1 = 1.0 - 0.5 * mu * t1_sq / r2_cubed
+               + (1.0 / 24.0) * mu * mu * t1_sq * t1_sq / r2_sixth;
+    double f3 = 1.0 - 0.5 * mu * t3_sq / r2_cubed
+               + (1.0 / 24.0) * mu * mu * t3_sq * t3_sq / r2_sixth;
+    double g1 = tau1 - (1.0 / 6.0) * mu * tau1 * t1_sq / r2_cubed
+               + (1.0 / 120.0) * mu * mu * tau1 * t1_sq * t1_sq / r2_sixth;
+    double g3 = tau3 - (1.0 / 6.0) * mu * tau3 * t3_sq / r2_cubed
+               + (1.0 / 120.0) * mu * mu * tau3 * t3_sq * t3_sq / r2_sixth;
 
-        double f1 = 1.0 - 0.5 * mu * tau1 * tau1 / r2_cubed;
-        double f3 = 1.0 - 0.5 * mu * tau3 * tau3 / r2_cubed;
-        double g1 = tau1 - (1.0/6.0) * mu * tau1 * tau1 * tau1 / r2_cubed;
-        double g3 = tau3 - (1.0/6.0) * mu * tau3 * tau3 * tau3 / r2_cubed;
+    double denom = f1 * g3 - f3 * g1;
+    if (fabs(denom) < 1e-20) return IOD_ERR_SINGULAR_MATRIX;
 
-        double denom = f1 * g3 - f3 * g1;
-        if (fabs(denom) < 1e-20) return IOD_ERR_SINGULAR_MATRIX;
+    double rho2 = (g3 * D12 - g1 * D32 - denom * D22) / (denom * D0);
+    double rho1 = (denom * D21 - g3 * D11 + g1 * D31) / (g3 * D0);
+    double rho3 = (g3 * D13 - denom * D23 - g1 * D33) / (g1 * D0);
+    if (rho1 < 0.0 || rho2 < 0.0 || rho3 < 0.0) return IOD_ERR_NEGATIVE_RANGE;
 
-        double rho2 = (g3 * D12 - g1 * D32 - denom * D22) / (denom * D0);
-        if (rho2 < 0.0) return IOD_ERR_NEGATIVE_RANGE;
+    vec3_t r1 = {station_eci[0].x + rho1 * L[0].x,
+                 station_eci[0].y + rho1 * L[0].y,
+                 station_eci[0].z + rho1 * L[0].z};
+    vec3_t r2v = {station_eci[1].x + rho2 * L[1].x,
+                 station_eci[1].y + rho2 * L[1].y,
+                 station_eci[1].z + rho2 * L[1].z};
+    vec3_t r3 = {station_eci[2].x + rho3 * L[2].x,
+                 station_eci[2].y + rho3 * L[2].y,
+                 station_eci[2].z + rho3 * L[2].z};
 
-        double rho1 = (denom * D21 - g3 * D11 + g1 * D31) / (g3 * D0);
-        double rho3 = (g3 * D13 - denom * D23 - g1 * D33) / (g1 * D0);
-        if (rho1 < 0.0 || rho3 < 0.0) return IOD_ERR_NEGATIVE_RANGE;
+    vec3_t v2;
+    v2.x = (-f3 * r1.x + f1 * r3.x) / denom;
+    v2.y = (-f3 * r1.y + f1 * r3.y) / denom;
+    v2.z = (-f3 * r1.z + f1 * r3.z) / denom;
 
-        vec3_t r1 = {station_eci[0].x + rho1 * L[0].x,
-                     station_eci[0].y + rho1 * L[0].y,
-                     station_eci[0].z + rho1 * L[0].z};
-        vec3_t r2v = {station_eci[1].x + rho2 * L[1].x,
-                      station_eci[1].y + rho2 * L[1].y,
-                      station_eci[1].z + rho2 * L[1].z};
-        vec3_t r3 = {station_eci[2].x + rho3 * L[2].x,
-                     station_eci[2].y + rho3 * L[2].y,
-                     station_eci[2].z + rho3 * L[2].z};
-
-        double new_r2_sq = vec3_dot(&r2v, &r2v);
-        if (fabs(new_r2_sq - r2_sq) < 1e-4) {
-            vec3_t v2;
-            v2.x = (-f3 * r1.x + f1 * r3.x) / denom;
-            v2.y = (-f3 * r1.y + f1 * r3.y) / denom;
-            v2.z = (-f3 * r1.z + f1 * r3.z) / denom;
-
-            result->position = r2v;
-            result->velocity = v2;
-            result->epoch = obs[1].timestamp;
-            return IOD_SUCCESS;
-        }
-        r2_sq = new_r2_sq;
-    }
-
-    return IOD_ERR_ITERATIONS;
+    result->position = r2v;
+    result->velocity = v2;
+    result->epoch = obs[1].timestamp;
+    return IOD_SUCCESS;
 }
