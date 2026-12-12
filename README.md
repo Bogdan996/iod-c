@@ -5,6 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Language: C99](https://img.shields.io/badge/language-C99-blue.svg)
 ![Dependencies: none](https://img.shields.io/badge/dependencies-none-lightgrey.svg)
+[![lint](https://github.com/Bogdan996/iod-c/actions/workflows/lint.yml/badge.svg)](https://github.com/Bogdan996/iod-c/actions/workflows/lint.yml)
 [![Ideal arc: 17/17 ≤ 20 m](https://img.shields.io/badge/ideal%20arc-17%2F17%20%E2%89%A4%2020%20m-brightgreen.svg)](#test-results-ideal-noiseless-two-body-arc-tolerance-100-km)
 
 A small, self-contained C99 library implementing angles-only Initial Orbit
@@ -125,9 +126,13 @@ statement), `snake_case` identifiers — and are formatted with
 
 ```bash
 clang-format -i --style=file src/*.c include/*.h tests/*.c
+# or, with GNU make:
+make format          # reformat
+make format-check    # verify (the same check runs in the `lint` CI workflow)
 ```
 
-The configuration lives in [`.clang-format`](.clang-format).
+The configuration lives in [`.clang-format`](.clang-format); the
+formatting is enforced by the `lint` GitHub Actions workflow.
 
 ---
 

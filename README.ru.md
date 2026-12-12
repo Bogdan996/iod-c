@@ -5,6 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Language: C99](https://img.shields.io/badge/language-C99-blue.svg)
 ![Dependencies: none](https://img.shields.io/badge/dependencies-none-lightgrey.svg)
+[![lint](https://github.com/Bogdan996/iod-c/actions/workflows/lint.yml/badge.svg)](https://github.com/Bogdan996/iod-c/actions/workflows/lint.yml)
 [![Ideal arc: 17/17 ≤ 20 m](https://img.shields.io/badge/ideal%20arc-17%2F17%20%E2%89%A4%2020%20m-brightgreen.svg)](#результаты-теста-идеальная-бесшумная-дуга-допуск-100-км)
 
 Маленькая автономная библиотека на C99, реализующая методы начального
@@ -128,9 +129,13 @@ ar rcs build\libiod.a build\*.o
 
 ```bash
 clang-format -i --style=file src/*.c include/*.h tests/*.c
+# или, через GNU make:
+make format          # переформатировать
+make format-check    # проверить (та же проверка выполняется в CI-workflow `lint`)
 ```
 
-Конфигурация — в [`.clang-format`](.clang-format).
+Конфигурация — в [`.clang-format`](.clang-format); форматирование
+контролируется CI-workflow `lint` (GitHub Actions).
 
 ---
 

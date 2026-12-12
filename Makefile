@@ -5,6 +5,8 @@
 #   make            # static library + tests
 #   make dll        # shared library (libiod.dll on Windows, libiod.so on Unix)
 #   make run-tests  # build and run every test binary
+#   make format     # reformat C sources with clang-format
+#   make format-check  # verify formatting (CI runs the same check)
 #   make clean
 #
 # If `make` is not available, compile directly with gcc (see README.md).
@@ -27,7 +29,10 @@ LIB   = $(BUILD_DIR)/libiod.a
 DLL   = $(BUILD_DIR)/libiod.dll
 SO    = $(BUILD_DIR)/libiod.so
 
-.PHONY: all lib dll static tests run-tests clean
+CLANG_FORMAT ?= clang-format
+C_FORMAT_FILES = $(wildcard $(SRC_DIR)/*.c) $(wildcard include/*.h) $(wildcard $(TEST_DIR)/*.c)
+
+.PHONY: all lib dll static tests run-tests format format-check clean
 
 all: lib tests
 
@@ -62,6 +67,12 @@ run-tests: tests
 		echo "Running $$test..."; \
 		PATH="$(BUILD_DIR):$$PATH" "$$test" || exit $$?; \
 	done
+
+format:
+	$(CLANG_FORMAT) -i --style=file $(C_FORMAT_FILES)
+
+format-check:
+	$(CLANG_FORMAT) --dry-run --Werror $(C_FORMAT_FILES)
 
 clean:
 	rm -rf $(BUILD_DIR)

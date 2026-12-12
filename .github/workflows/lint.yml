@@ -1,0 +1,22 @@
+name: lint
+
+# Enforce the code style defined in .clang-format. The check must stay
+# green so the formatting of the C sources does not drift back.
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  clang-format:
+    name: clang-format check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install clang-format (pinned to the version used locally)
+        run: python -m pip install "clang-format==23.1.5"
+
+      - name: Verify formatting (fails on any deviation)
+        run: clang-format --dry-run --Werror src/*.c include/*.h tests/*.c
