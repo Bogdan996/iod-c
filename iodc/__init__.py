@@ -27,7 +27,7 @@ from . import _native
 
 __version__ = "1.0.0"
 __all__ = [
-    "MU_EARTH", "EARTH_RADIUS", "DEG2RAD", "RAD2DEG", "MAX_SOLUTIONS",
+    "MU_EARTH", "EARTH_RADIUS", "DEG2RAD", "RAD2DEG",
     "Status", "status_string", "IODMethodError", "OrbitState", "Keplerian",
     "OrbitStateError",
     "determine", "methods",
@@ -39,7 +39,6 @@ MU_EARTH = 398600.4418          # km^3 / s^2   (IOD_MU_EARTH)
 EARTH_RADIUS = 6378.137         # km           (IOD_EARTH_RADIUS)
 DEG2RAD = math.pi / 180.0
 RAD2DEG = 180.0 / math.pi
-MAX_SOLUTIONS = 8
 
 
 class Status:
